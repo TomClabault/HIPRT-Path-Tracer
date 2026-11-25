@@ -468,7 +468,8 @@ HIPRT_DEVICE float spmis_neighbor_record_target(const HIPRTRenderData& render_da
 		float inverse_distance = 1.0f / hippt::sqrt(distance_2);
 		float cosine_center	   = hippt::dot(center_surface.shading_normal, to_rc_vertex) * inverse_distance;
 		float cosine_rc_signed = -hippt::dot(rc_normal, to_rc_vertex) * inverse_distance;
-		bool backfacing_light  = signed_qk < 0.0f && cosine_rc_signed <= 0.0f;
+		// Same test as the target function: a DI sample behind its emitter is zero only when backfacing lights are not allowed
+		bool backfacing_light = signed_qk < 0.0f && compute_cosine_term_at_light_source(rc_normal, -to_rc_vertex * inverse_distance) <= 0.0f;
 
 		shifted_target_times_jacobian = 0.0f;
 

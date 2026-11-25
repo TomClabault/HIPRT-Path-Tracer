@@ -135,10 +135,16 @@ GLOBAL_KERNEL_SIGNATURE(void) inline ReSTIR_PT_Shading(HIPRTRenderData render_da
 			secondary_hit_throughput	   = bsdf_secondary_hit * hippt::abs(hippt::dot(to_light_direction_sample_point, shading_normal_sample_point));
 		}
 
+		// A DI sample seen from behind its emitter carries no light unless backfacing lights are allowed: the same test as in the target function,
+		// so that the shaded contribution and the resampling target have the same support
+		bool backfacing_light =
+			!resampling_reservoir.sample.is_envmap_path() && resampling_reservoir.sample.di_sample &&
+			compute_cosine_term_at_light_source(resampling_reservoir.sample.rc_vertex_geometric_normal.unpack(), -to_light_direction_visible_point) <= 0.0f;
+
 		// A zero first hit BSDF PDF is a zero contribution. The secondary hit throughput can be a NaN there: a bounce ray that hits a triangle
 		// adjacent to the primary hit at a zero distance (primary hit on a shared edge) gives a reconnection vertex at the shading point, whose
 		// directions are NaNs, and the zero first hit throughput times that NaN would be a NaN
-		if (bsdf_pdf_first_hit > 0.0f)
+		if (bsdf_pdf_first_hit > 0.0f && !backfacing_light)
 			camera_outgoing_radiance +=
 				first_hit_throughput * secondary_hit_throughput * resampling_reservoir.sample.rc_vertex_incident_radiance * resampling_reservoir.UCW;
 	}
