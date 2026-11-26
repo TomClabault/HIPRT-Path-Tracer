@@ -211,6 +211,8 @@ extern ImGuiLogger g_imgui_logger;
 // ------------------- DO AFTER WAVEFRONT -------------------
 
 // TODO Features:
+// - Better GMoN to avoid darkening where not needed. We want to still remove as many fireflies as possible but not darken hard where there are no fireflies, we
+// want GMoN to remove fireflies, not darken variance
 // - Some NEE radiance cache that is able to tell us in advance where in the scene NEE is weak. In those places, we can just russian roulette NEE ot save perf
 // for no that much added noise
 // - Radiance caching SHaRC, ORCA, SH, double buffering for updating while tracing, how to handle specular? ...
