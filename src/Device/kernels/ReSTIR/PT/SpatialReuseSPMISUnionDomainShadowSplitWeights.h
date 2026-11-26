@@ -94,8 +94,19 @@ HIPRT_DEVICE HIPRT_FORCEINLINE void spmis_union_domain_shadow_split_weights_pixe
 			// pixel)) and the resampling target function derives from it: the full BSDFs are only evaluated for the pairs that take the fallback
 			float mis_target_at_center = 0.0f;
 			if (neighbor_reservoir.UCW > 0.0f)
+			{
+				// At the center pixel, the sample has no delta peak (ReSTIR_PT_target_function_neighbor_sample_incident_light_info()). The own term and the
+				// companion below are at pixels of the reuse domain: they keep the incident light information of the sample. Swapped in place: a copy of
+				// the sample would be kept in registers across the evaluation
+				BSDFIncidentLightInfo neighbor_incident_light_info = neighbor_reservoir.sample.incident_light_info_at_visible_point;
+				neighbor_reservoir.sample.incident_light_info_at_visible_point =
+					ReSTIR_PT_target_function_neighbor_sample_incident_light_info(neighbor_incident_light_info);
+
 				mis_target_at_center = ReSTIR_PT_evaluate_target_function_at_pixel<false, true>(
 					render_data, neighbor_reservoir.sample, static_cast<int>(center_pixel_index), center_pixel_shading_point, random_number_generator);
+
+				neighbor_reservoir.sample.incident_light_info_at_visible_point = neighbor_incident_light_info;
+			}
 
 			float resampling_target_function_at_center =
 				ReSTIR_PT_resampling_target_function_bsdf_approximation(neighbor_reservoir.sample, mis_target_at_center);

@@ -104,6 +104,10 @@ HIPRT_DEVICE void spmis_union_domain_shadow_split_resolve_pixel(HIPRTRenderData&
 		unsigned int slot_entry_index						  = selected_candidate * pixel_count + center_pixel_index;
 		spatial_reuse_output_reservoir.sample				  = input_reservoir_buffer[shadow_split_buffers.neighbor_pixels[slot_entry_index]].sample;
 		spatial_reuse_output_reservoir.sample.target_function = shadow_split_buffers.neighbor_targets[slot_entry_index];
+
+		// The shading evaluates the sample as the weights kernel evaluated its target function at the center pixel: without delta peak
+		spatial_reuse_output_reservoir.sample.incident_light_info_at_visible_point =
+			ReSTIR_PT_target_function_neighbor_sample_incident_light_info(spatial_reuse_output_reservoir.sample.incident_light_info_at_visible_point);
 	}
 	spatial_reuse_output_reservoir.weight_sum = weight_sum;
 

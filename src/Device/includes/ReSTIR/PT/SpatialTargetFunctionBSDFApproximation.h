@@ -152,6 +152,29 @@
 	 BSDFIncidentLightInfo::LIGHT_DIRECTION_SAMPLED_FROM_SECOND_METAL_LOBE | BSDFIncidentLightInfo::LIGHT_DIRECTION_SAMPLED_FROM_RETRO_REFLECTION_LOBE |       \
 	 BSDFIncidentLightInfo::LIGHT_DIRECTION_SAMPLED_FROM_SPECULAR_LOBE | BSDFIncidentLightInfo::LIGHT_DIRECTION_SAMPLED_FROM_GLASS_REFLECT_LOBE)
 
+/**
+ * Incident light information at the visible point of a sample evaluated at the center pixel of the union domain reuse when the sample comes from a
+ * neighbor: without the lobes that can trigger a delta peak (RESTIR_PT_TARGET_FUNCTION_BSDF_APPROXIMATION_DELTA_TRIGGER_INFOS), which become NO_INFO.
+ *
+ * DeviceUnpackedPrincipledFullMaterial::is_specular_delta_reflection_sampled() answers SPECULAR_PEAK_SAMPLED for these lobes as soon as the lobe of
+ * the material that EVALUATES the sample is perfectly smooth, whatever the roughness of the lobe that sampled the direction at the neighbor. A
+ * perfectly smooth lobe of the center pixel then returns its delta value for every direction within
+ * MaterialConstants::DELTA_DISTRIBUTION_ALIGNEMENT_THRESHOLD of its mirror direction. A reconnection shift moves the direction of the neighbor's
+ * sample continuously: the shifted sample is never on the delta peak of the center pixel, and a delta value there is not part of the integrand of
+ * the center pixel. It would also not be compensated by the MIS weights: the center term of the weight of the neighbor's sample holds the same
+ * delta value, so the weight only cancels it and the neighbor's sample (for example a sample of a rough specular lobe of a neighbor that lands near
+ * the mirror direction of a perfectly smooth center pixel) brings its whole contribution on top of the center pixel's own delta sample.
+ *
+ * Without that information, the perfectly smooth lobes of the center pixel evaluate to zero for the neighbor's sample and the other lobes are
+ * unchanged. NO_INFO keeps the volume state of a reflection lobe (ReSTIR_PT_update_volume_state_for_sample_point()). The pixels of the reuse domain
+ * other than the center pixel keep the incident light information of the samples: their values for a pair that may take a delta peak are zero (see
+ * the top of this file)
+ */
+HIPRT_DEVICE BSDFIncidentLightInfo ReSTIR_PT_target_function_neighbor_sample_incident_light_info(BSDFIncidentLightInfo incident_light_info)
+{
+	return static_cast<BSDFIncidentLightInfo>(incident_light_info & ~RESTIR_PT_TARGET_FUNCTION_BSDF_APPROXIMATION_DELTA_TRIGGER_INFOS);
+}
+
 // The principled approximation values are floored at this value where the target function is known to be > 0 so that their support stays exact
 #define RESTIR_PT_TARGET_FUNCTION_BSDF_APPROXIMATION_VALUE_FLOOR 1.0e-30f
 // The cosine of the Lambertian own terms is floored at this value where the target function is known to be > 0 (a stored target function evaluated with a
