@@ -208,6 +208,49 @@ HIPRT_DEVICE void fix_backfacing_normals(HitInfo& hit_info, const float3_t& view
 	}
 }
 
+/**
+ * Computes the geometric and shading normals of the surface at 'point', a point of the triangle 'primitive_index', as trace_main_path_ray() computes
+ * them for a hit at that point seen from 'view_direction' (pointing away from the surface): full precision normals, not the quantized normals of a
+ * G-buffer or of a ReSTIR reservoir.
+ *
+ * 'interpolated_texcoords' are the texcoords of the surface at 'point' (normal mapping)
+ */
+HIPRT_DEVICE void get_surface_normals_at_point(const HIPRTRenderData& render_data,
+											   int primitive_index,
+											   const float3_t& point,
+											   const float2_t& interpolated_texcoords,
+											   const float3_t& view_direction,
+											   HitInfo& out_hit_info)
+{
+	TriangleIndices triangle_vertex_indices = load_triangle_vertex_indices(render_data.buffers.triangles_indices, primitive_index);
+	TriangleTexcoords triangle_texcoords	= load_triangle_texcoords(render_data.buffers.texcoords, triangle_vertex_indices);
+
+	float3_t vertex_A = render_data.buffers.vertices_positions[triangle_vertex_indices.x];
+	float3_t vertex_B = render_data.buffers.vertices_positions[triangle_vertex_indices.y];
+	float3_t vertex_C = render_data.buffers.vertices_positions[triangle_vertex_indices.z];
+
+	float3_t edge_AB	= vertex_B - vertex_A;
+	float3_t edge_AC	= vertex_C - vertex_A;
+	float3_t A_to_point = point - vertex_A;
+
+	// Barycentric coordinates of the point with the convention of the 'uv' of a hit (uv_interpolate()): weights of the vertices B and C
+	float dot_AB_AB			  = hippt::dot(edge_AB, edge_AB);
+	float dot_AB_AC			  = hippt::dot(edge_AB, edge_AC);
+	float dot_AC_AC			  = hippt::dot(edge_AC, edge_AC);
+	float dot_point_AB		  = hippt::dot(A_to_point, edge_AB);
+	float dot_point_AC		  = hippt::dot(A_to_point, edge_AC);
+	float determinant_inverse = 1.0f / (dot_AB_AB * dot_AC_AC - dot_AB_AC * dot_AB_AC);
+
+	float2_t barycentric_coordinates = make_float2((dot_AC_AC * dot_point_AB - dot_AB_AC * dot_point_AC) * determinant_inverse,
+												   (dot_AB_AB * dot_point_AC - dot_AB_AC * dot_point_AB) * determinant_inverse);
+
+	out_hit_info.geometric_normal = hippt::normalize(hippt::cross(edge_AB, edge_AC));
+	out_hit_info.shading_normal	  = get_shading_normal(render_data, out_hit_info.geometric_normal, triangle_vertex_indices, triangle_texcoords, primitive_index,
+													   barycentric_coordinates, interpolated_texcoords);
+
+	fix_backfacing_normals(out_hit_info, view_direction);
+}
+
 #ifndef __KERNELCC__
 #include "Renderer/BVH.h"
 HIPRT_DEVICE hiprtHit intersect_scene_cpu(

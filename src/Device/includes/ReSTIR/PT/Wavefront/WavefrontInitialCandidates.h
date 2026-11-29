@@ -686,15 +686,18 @@ HIPRT_DEVICE void ReSTIR_PT_wavefront_store_shade_only_initial_candidates_debug_
 		DeviceUnpackedPrincipledFullMaterial rc_vertex_material = get_intersection_material(
 			render_data, rc_vertex_material_index,
 			make_float2(restir_pt_initial_reservoir_output->sample.rc_vertex_texcoords_u, restir_pt_initial_reservoir_output->sample.rc_vertex_texcoords_v));
-		float3_t rc_vertex_shading_normal	= restir_pt_initial_reservoir_output->sample.rc_vertex_shading_normal.unpack();
-		float3_t rc_vertex_geometric_normal = restir_pt_initial_reservoir_output->sample.rc_vertex_geometric_normal.unpack();
-		BSDFContext secondary_hit_eval_context(view_direction, rc_vertex_shading_normal, rc_vertex_geometric_normal, to_light_direction_sample_point,
-											   restir_pt_initial_reservoir_output->sample.incident_light_info_at_sample_point, initial_surface.ray_volume_state,
-											   false, rc_vertex_material, 0.0f);
+		// Full precision normals of the reconnection vertex, as in the ReSTIR PT shading pass
+		HitInfo rc_vertex_hit_info;
+		get_surface_normals_at_point(
+			render_data, restir_pt_initial_reservoir_output->sample.rc_vertex_primitive_index, restir_pt_initial_reservoir_output->sample.rc_vertex,
+			make_float2(restir_pt_initial_reservoir_output->sample.rc_vertex_texcoords_u, restir_pt_initial_reservoir_output->sample.rc_vertex_texcoords_v),
+			view_direction, rc_vertex_hit_info);
+		BSDFContext secondary_hit_eval_context(view_direction, rc_vertex_hit_info.shading_normal, rc_vertex_hit_info.geometric_normal,
+											   to_light_direction_sample_point, restir_pt_initial_reservoir_output->sample.incident_light_info_at_sample_point,
+											   initial_surface.ray_volume_state, false, rc_vertex_material, 0.0f);
 
-		ColorRGB32F bsdf_secondary_hit =
-			bsdf_dispatcher_eval(render_data, secondary_hit_eval_context, trash_pdf, random_number_generator) *
-			hippt::abs(hippt::dot(restir_pt_initial_reservoir_output->sample.rc_vertex_shading_normal.unpack(), to_light_direction_sample_point));
+		ColorRGB32F bsdf_secondary_hit = bsdf_dispatcher_eval(render_data, secondary_hit_eval_context, trash_pdf, random_number_generator) *
+										 hippt::abs(hippt::dot(rc_vertex_hit_info.shading_normal, to_light_direction_sample_point));
 		radiance_to_camera = bsdf_first_hit * bsdf_secondary_hit * restir_pt_initial_reservoir_output->sample.rc_vertex_incident_radiance *
 							 restir_pt_initial_reservoir_output->UCW;
 	}

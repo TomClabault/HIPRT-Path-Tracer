@@ -113,8 +113,15 @@ GLOBAL_KERNEL_SIGNATURE(void) inline ReSTIR_PT_Shading(HIPRTRenderData render_da
 		{
 			float3_t view_direction					 = hippt::normalize(closest_hit_info.inter_point - resampling_reservoir.sample.rc_vertex);
 			float3_t to_light_direction_sample_point = resampling_reservoir.sample.rc_vertex_incident_light_direction;
-			float3_t shading_normal_sample_point	 = resampling_reservoir.sample.rc_vertex_shading_normal.unpack();
-			float3_t geometric_normal_sample_point	 = resampling_reservoir.sample.rc_vertex_geometric_normal.unpack();
+
+			// Full precision normals of the reconnection vertex, as in the path tracing that produced the sample. The normals of the reservoir are
+			// quantized: evaluated with them, the contribution would be a slightly different function from the path contribution
+			HitInfo rc_vertex_hit_info;
+			get_surface_normals_at_point(render_data, resampling_reservoir.sample.rc_vertex_primitive_index, resampling_reservoir.sample.rc_vertex,
+										 make_float2(resampling_reservoir.sample.rc_vertex_texcoords_u, resampling_reservoir.sample.rc_vertex_texcoords_v),
+										 view_direction, rc_vertex_hit_info);
+			float3_t shading_normal_sample_point   = rc_vertex_hit_info.shading_normal;
+			float3_t geometric_normal_sample_point = rc_vertex_hit_info.geometric_normal;
 
 			int rc_vertex_material_index = render_data.buffers.material_indices[resampling_reservoir.sample.rc_vertex_primitive_index];
 
