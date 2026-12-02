@@ -16,6 +16,7 @@
 #include "UI/RenderWindow.h"
 #include "Utils/CommandlineArguments.h"
 
+#include <algorithm>
 #include <chrono>
 #include <iostream>
 #include <numeric>
@@ -62,6 +63,10 @@ int main(int argc, char* argv[])
 
 	std::shared_ptr<GPURenderer> renderer	   = render_window.get_renderer();
 	renderer->get_render_settings().nb_bounces = cmd_arguments.bounces;
+	// The default of the render settings structure is evaluated for 0 bounces (russian roulette from the first bounce on) and the "RR min depth" setting
+	// of the UI only derives it from the bounce count while the "Render Settings" panel is drawn: derived here for the frames rendered before that panel
+	// is first opened
+	renderer->get_render_settings().russian_roulette_min_depth = std::min(5, cmd_arguments.bounces / 2);
 	renderer->set_envmap(envmap_image, cmd_arguments.skysphere_file_path);
 	renderer->set_camera(parsed_scene.camera);
 	renderer->set_scene(parsed_scene);
@@ -98,6 +103,8 @@ int main(int argc, char* argv[])
 	CPURenderer cpu_renderer(width, height);
 	cpu_renderer.get_render_settings().nb_bounces		 = cmd_arguments.bounces;
 	cpu_renderer.get_render_settings().samples_per_frame = cmd_arguments.render_samples;
+	// The default of the render settings structure is evaluated for 0 bounces, derived from the bounce count as the GPU renderer does
+	cpu_renderer.get_render_settings().russian_roulette_min_depth = std::min(5, cmd_arguments.bounces / 2);
 	cpu_renderer.set_envmap(envmap_image);
 	cpu_renderer.set_camera(parsed_scene.camera);
 
