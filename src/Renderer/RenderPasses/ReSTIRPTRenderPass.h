@@ -110,6 +110,19 @@ public:
 
 	static constexpr float AUTO_SPATIAL_RADIUS_RESOLUTION_PERCENTAGE = 0.025f;
 
+	/**
+	 * State of the automatic switch of the delta replay shift (ReSTIRPTDeltaReplaySettings::auto_minimum_reused_share): not measured yet (the next
+	 * frame runs the shift and measures), measured in the frame just launched (its counters are read before the next frame), decided on or off until
+	 * the next reset
+	 */
+	enum class DeltaReplayAutoState
+	{
+		UNKNOWN,
+		MEASURING,
+		ON,
+		OFF
+	};
+
 	ReSTIRPTRenderPass(GPURenderer* renderer, std::shared_ptr<GPUKernelCompilerOptions> options);
 
 	virtual void resize(unsigned int new_width, unsigned int new_height) override;
@@ -188,12 +201,19 @@ public:
 	 */
 	ReSTIRPTVRAMUsage get_VRAM_usage_breakdown() const;
 
+	/**
+	 * State of the automatic switch of the delta replay shift and the share of the pixels with a primary hit whose level-1 mirror point was reused in
+	 * the frame that measured it (-1 before the first measurement)
+	 */
+	DeltaReplayAutoState get_delta_replay_auto_state() const;
+	float get_delta_replay_auto_reused_share() const;
+
 private:
 	/**
 	 * Delta replay shift of the union domain reuse (Device/includes/ReSTIR/PT/DeltaReplay.h, ReSTIRPTDeltaReplay.cpp).
 	 *
 	 * Its buffers are allocated whenever the kernels are compiled with the shift (ReSTIR_PT_DeltaReplayShift) and the spatial reuse takes the union domain
-	 * path. The shift then runs in every frame
+	 * path. The shift then runs unless its automatic switch turned it off for the scene
 	 */
 	bool delta_replay_buffers_needed(const HIPRTRenderData& render_data, GPUKernelCompilerOptions& compiler_options) const;
 	bool delta_replay_active(const HIPRTRenderData& render_data, GPUKernelCompilerOptions& compiler_options) const;
@@ -289,9 +309,14 @@ private:
 	OrochiBuffer<ColorRGB32F> m_delta_replay_exact_radiance;
 	OrochiBuffer<unsigned int> m_delta_replay_sample_classes;
 	OrochiBuffer<unsigned int> m_delta_replay_path_levels;
+	// Measurement of the automatic switch (ReSTIRPTDeltaReplaySettings::auto_minimum_reused_share)
+	OrochiBuffer<unsigned int> m_delta_replay_frame_counters;
 	unsigned int m_delta_replay_pixel_count = 0;
 	// Number of levels whose buffers are allocated: ReSTIRPTDeltaReplaySettings::levels
 	int m_delta_replay_allocated_levels = 0;
+
+	DeltaReplayAutoState m_delta_replay_auto_state = DeltaReplayAutoState::UNKNOWN;
+	float m_delta_replay_auto_reused_share		   = -1.0f;
 };
 
 #endif // #ifndef RESTIR_PT_RENDER_PASS_H

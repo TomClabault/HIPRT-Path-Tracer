@@ -56,6 +56,10 @@ struct ReSTIRPTDeltaReplaySettings
 	// reflections: 3 brings them down to the density of the directly seen surfaces, with no measured loss of efficiency
 	int level_visibility_pool_size = 3;
 	int level_neighbor_count	   = 0;
+	// Host only, automatic switch: when > 0, the first frame after a reset runs the shift and measures the share of the pixels with a primary hit
+	// whose level-1 mirror point is reused. Below this share, the shift stays off until the next reset: the frames are then those of the reconnection
+	// shift (a per-scene switch for scenes without perfectly smooth reflections, where the passes of the shift would only cost)
+	float auto_minimum_reused_share = 0.1f;
 
 	// Level of the pass that the render data is set up for: 0 for every kernel but the kernels of the delta levels, whose render data has the G-buffer,
 	// the SPMIS buffers and the reservoirs of level 'current_level' in place of the primary ones
@@ -80,6 +84,10 @@ struct ReSTIRPTDeltaReplaySettings
 	// Number of perfectly smooth reflection bounces of the path of every pixel so far (wavefront state of the initial candidates). nullptr when the
 	// shift does not run this frame
 	unsigned int* path_levels = nullptr;
+
+	// Pixels with a reused level-1 mirror point, pixels with a primary hit: the measurement of the automatic switch, written by the level-1 mirror pass
+	// whenever the shift runs
+	unsigned int* frame_counters = nullptr;
 };
 
 #endif // #ifndef HOST_DEVICE_RESTIR_PT_DELTA_REPLAY_SETTINGS_H

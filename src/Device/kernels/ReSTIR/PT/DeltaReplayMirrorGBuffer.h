@@ -92,6 +92,10 @@ GLOBAL_KERNEL_SIGNATURE(void) inline ReSTIR_PT_DeltaReplayMirrorGBuffer(HIPRTRen
 	if (!render_data.aux_buffers.pixel_active[pixel_index] || origin_g_buffer.first_hit_prim_index[pixel_index] == -1)
 		return;
 
+	// Measurement of the automatic switch: pixels with a primary hit
+	if (level == 1)
+		hippt::atomic_fetch_add(&delta_replay.frame_counters[1], 1u);
+
 	// Alpha tests of the mirror ray and the dispersion wavelength of the volume states: their own generator, the seed chain of the pixel is not touched
 	Xorshift32Generator random_number_generator(wang_hash(render_data.get_updated_random_seed(pixel_index) ^ (0x9E3779B9u * static_cast<unsigned int>(level))));
 
@@ -200,7 +204,13 @@ GLOBAL_KERNEL_SIGNATURE(void) inline ReSTIR_PT_DeltaReplayMirrorGBuffer(HIPRTRen
 	// domain holds it and the pass of the level outputs its own sample
 	bool reused = delta_factor.luminance() >= delta_replay.min_delta_factor;
 	if (reused)
+	{
 		ReSTIR_PT_spmis_insert_pixel_hash(render_data, static_cast<int>(x), static_cast<int>(y), hit_info.inter_point, hit_info.geometric_normal);
+
+		// Measurement of the automatic switch: pixels with a reused level-1 mirror point
+		if (level == 1)
+			hippt::atomic_fetch_add(&delta_replay.frame_counters[0], 1u);
+	}
 #endif // #if ReSTIR_PT_DeltaReplayShift == KERNEL_OPTION_TRUE
 }
 

@@ -6,6 +6,9 @@
 #include "Compiler/GPUKernelCompilerOptions.h"
 #include "Renderer/GPURenderer.h"
 #include "Renderer/RenderPasses/ReSTIRPTRenderPass.h"
+#include "UI/ImGui/ImGuiLogger.h"
+
+extern ImGuiLogger g_imgui_logger;
 
 // Host side of the delta replay shift of the union domain reuse, see Device/includes/ReSTIR/PT/DeltaReplay.h
 
@@ -27,7 +30,11 @@ bool ReSTIRPTRenderPass::delta_replay_active(const HIPRTRenderData& render_data,
 {
 	unsigned int pixel_count = static_cast<unsigned int>(render_data.render_settings.render_resolution.x * render_data.render_settings.render_resolution.y);
 
-	return m_delta_replay_pixel_count == pixel_count && delta_replay_buffers_needed(render_data, compiler_options) &&
+	// Switched off by the automatic switch until the next reset
+	bool auto_off =
+		render_data.render_settings.restir_pt_settings.delta_replay.auto_minimum_reused_share > 0.0f && m_delta_replay_auto_state == DeltaReplayAutoState::OFF;
+
+	return !auto_off && m_delta_replay_pixel_count == pixel_count && delta_replay_buffers_needed(render_data, compiler_options) &&
 		   use_spmis_union_domain_kernels(render_data, compiler_options);
 }
 
@@ -78,6 +85,10 @@ bool ReSTIRPTRenderPass::pre_render_update_delta_replay_buffers(const HIPRTRende
 	m_delta_replay_sample_classes.resize(static_cast<int>(pixel_count));
 	m_delta_replay_path_levels.resize(static_cast<int>(pixel_count));
 
+	m_delta_replay_frame_counters.resize(2);
+	m_delta_replay_frame_counters.memset_whole_buffer(0u);
+	m_delta_replay_auto_state = DeltaReplayAutoState::UNKNOWN;
+
 	m_delta_replay_pixel_count = pixel_count;
 
 	return true;
@@ -91,6 +102,7 @@ void ReSTIRPTRenderPass::free_delta_replay_buffers()
 	m_delta_replay_exact_radiance.free_no_error();
 	m_delta_replay_sample_classes.free_no_error();
 	m_delta_replay_path_levels.free_no_error();
+	m_delta_replay_frame_counters.free_no_error();
 	m_delta_replay_pixel_count		= 0;
 	m_delta_replay_allocated_levels = 0;
 }
@@ -120,6 +132,19 @@ void ReSTIRPTRenderPass::update_render_data_delta_replay(HIPRTRenderData& render
 
 	delta_replay.exact_radiance = allocated ? m_delta_replay_exact_radiance.get_device_pointer() : nullptr;
 	delta_replay.sample_classes = allocated ? m_delta_replay_sample_classes.get_device_pointer() : nullptr;
+	delta_replay.frame_counters = allocated ? m_delta_replay_frame_counters.get_device_pointer() : nullptr;
+
+	// Automatic switch: the frame launched last measured the share of reused level-1 mirror points, read it (waits for that frame) and decide
+	if (allocated && m_delta_replay_auto_state == DeltaReplayAutoState::MEASURING)
+	{
+		std::vector<unsigned int> frame_counters = m_delta_replay_frame_counters.download_data();
+		m_delta_replay_auto_reused_share		 = frame_counters[1] > 0 ? frame_counters[0] / static_cast<float>(frame_counters[1]) : 0.0f;
+
+		bool switch_on			  = m_delta_replay_auto_reused_share >= delta_replay.auto_minimum_reused_share;
+		m_delta_replay_auto_state = switch_on ? DeltaReplayAutoState::ON : DeltaReplayAutoState::OFF;
+		g_imgui_logger.add_line(ImGuiLoggerSeverity::IMGUI_LOGGER_INFO, "Delta replay shift automatic switch: %.4f of the pixels reused at level 1, %s",
+								m_delta_replay_auto_reused_share, switch_on ? "on" : "off");
+	}
 
 	// The kernels use the shift only with this pointer set (ReSTIR_PT_delta_replay_enabled())
 	bool active				 = delta_replay_active(render_data, *m_renderer->get_global_compiler_options());
@@ -156,6 +181,14 @@ void ReSTIRPTRenderPass::launch_delta_replay_mirror_passes(HIPRTRenderData& rend
 	int levels				 = hippt::clamp(1, RESTIR_PT_DELTA_REPLAY_MAX_LEVELS, render_data.render_settings.restir_pt_settings.delta_replay.levels);
 	unsigned int pixel_count = static_cast<unsigned int>(m_renderer->m_render_resolution.x * m_renderer->m_render_resolution.y);
 
+	// The measurement of the automatic switch, counted by the level-1 mirror pass of this frame
+	OROCHI_CHECK_ERROR(
+		oroMemsetD32Async(reinterpret_cast<oroDeviceptr>(m_delta_replay_frame_counters.get_device_pointer()), 0, 2, m_renderer->get_main_stream()));
+
+	if (render_data.render_settings.restir_pt_settings.delta_replay.auto_minimum_reused_share > 0.0f &&
+		m_delta_replay_auto_state == DeltaReplayAutoState::UNKNOWN)
+		m_delta_replay_auto_state = DeltaReplayAutoState::MEASURING;
+
 	for (int level = 1; level <= levels; level++)
 	{
 		HIPRTRenderData level_render_data = get_delta_replay_level_render_data(render_data, level);
@@ -191,4 +224,14 @@ void ReSTIRPTRenderPass::launch_delta_replay_level_passes(HIPRTRenderData& rende
 											 level_buffers.compute_cell_variance_next_frame);
 		launch_spmis_union_domain_shadow_split_kernels(level_render_data);
 	}
+}
+
+ReSTIRPTRenderPass::DeltaReplayAutoState ReSTIRPTRenderPass::get_delta_replay_auto_state() const
+{
+	return m_delta_replay_auto_state;
+}
+
+float ReSTIRPTRenderPass::get_delta_replay_auto_reused_share() const
+{
+	return m_delta_replay_auto_reused_share;
 }

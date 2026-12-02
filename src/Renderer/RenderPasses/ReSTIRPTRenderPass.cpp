@@ -1337,6 +1337,9 @@ void ReSTIRPTRenderPass::reset(bool reset_by_camera_movement)
 	for (ReSTIRPTDeltaReplayLevelBuffers& level_buffers : m_delta_replay_levels)
 		level_buffers.spmis_data.reset();
 
+	// The automatic switch of the delta replay shift measures the scene again
+	m_delta_replay_auto_state = DeltaReplayAutoState::UNKNOWN;
+
 	HIPRTRenderData& render_data = m_renderer->get_render_data();
 
 	if (!is_render_pass_used(*m_compiler_options))
@@ -1448,8 +1451,8 @@ ReSTIRPTVRAMUsage ReSTIRPTRenderPass::get_VRAM_usage_breakdown() const
 	for (const ReSTIRPTDeltaReplayLevelBuffers& level_buffers : m_delta_replay_levels)
 		vram_usage.delta_replay_buffers += level_buffers.get_byte_size();
 
-	vram_usage.delta_replay_buffers +=
-		m_delta_replay_exact_radiance.get_byte_size() + m_delta_replay_sample_classes.get_byte_size() + m_delta_replay_path_levels.get_byte_size();
+	vram_usage.delta_replay_buffers += m_delta_replay_exact_radiance.get_byte_size() + m_delta_replay_sample_classes.get_byte_size() +
+									   m_delta_replay_path_levels.get_byte_size() + m_delta_replay_frame_counters.get_byte_size();
 
 	return vram_usage;
 }

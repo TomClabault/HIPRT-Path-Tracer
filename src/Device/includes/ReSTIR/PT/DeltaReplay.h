@@ -88,7 +88,8 @@
  */
 
 /**
- * True when the delta replay shift is used for this frame: the host only sets the path levels buffer when the union domain reuse runs
+ * True when the delta replay shift is used for this frame: the host only sets the path levels buffer when the union domain reuse runs and the
+ * automatic switch (ReSTIRPTDeltaReplaySettings::auto_minimum_reused_share) keeps the shift on
  */
 HIPRT_DEVICE HIPRT_INLINE bool ReSTIR_PT_delta_replay_enabled(const HIPRTRenderData& render_data)
 {

@@ -3919,6 +3919,28 @@ void ImGuiSettingsWindow::draw_ReSTIR_PT_delta_replay_panel()
 			m_render_window->set_render_dirty(true);
 		ImGuiRenderer::show_help_marker("Neighbor count of the reuse passes of the levels, 0 for the one of the union domain reuse.");
 
+		if (ImGui::SliderFloat("Automatic switch threshold", &delta_replay_settings.auto_minimum_reused_share, 0.0f, 1.0f, "%.3f",
+							   ImGuiSliderFlags_AlwaysClamp))
+			m_render_window->set_render_dirty(true);
+		ImGuiRenderer::show_help_marker(
+			"The first frame after a reset runs the shift and measures the share of the pixels whose level-1 mirror point is "
+			"reused. Below this share, the shift stays off until the next reset (the frames are then those of the reconnection "
+			"shift): on scenes without mirror-like surfaces, the passes of the shift would only cost. 0 keeps the shift always on.");
+
+		std::shared_ptr<ReSTIRPTRenderPass> restir_pt_render_pass = m_renderer->get_ReSTIR_PT_render_pass();
+		if (restir_pt_render_pass != nullptr && use_delta_replay_shift && delta_replay_used && delta_replay_settings.auto_minimum_reused_share > 0.0f)
+		{
+			ReSTIRPTRenderPass::DeltaReplayAutoState auto_state = restir_pt_render_pass->get_delta_replay_auto_state();
+			float reused_share									= restir_pt_render_pass->get_delta_replay_auto_reused_share();
+
+			if (auto_state == ReSTIRPTRenderPass::DeltaReplayAutoState::ON)
+				ImGui::Text("Automatic switch: on (%.1f %% of the pixels reused at level 1)", reused_share * 100.0f);
+			else if (auto_state == ReSTIRPTRenderPass::DeltaReplayAutoState::OFF)
+				ImGui::Text("Automatic switch: off (%.1f %% of the pixels reused at level 1)", reused_share * 100.0f);
+			else
+				ImGui::Text("Automatic switch: measuring");
+		}
+
 		ImGui::EndDisabled();
 
 		ImGui::TreePop();
