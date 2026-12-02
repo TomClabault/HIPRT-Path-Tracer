@@ -14,6 +14,7 @@
 #include "Device/includes/PathTracing.h"
 #include "Device/includes/PathTracingDebugViews.h"
 #include "Device/includes/ReSTIR/PT/DeltaReplay.h"
+#include "Device/includes/ReSTIR/PT/MultiSampleOutput.h"
 #include "Device/includes/ReSTIR/PT/Reservoir.h"
 #include "Device/includes/ReSTIR/PT/TargetFunction.h"
 #include "Device/includes/SanityCheck.h"
@@ -85,7 +86,30 @@ GLOBAL_KERNEL_SIGNATURE(void) inline ReSTIR_PT_Shading(HIPRTRenderData render_da
 		camera_outgoing_radiance += ray_payload.material.get_emission();
 
 	ReSTIRPTReservoir resampling_reservoir = render_data.render_settings.restir_pt_settings.restir_pt_output_reservoirs[pixel_index];
+
+#if ReSTIR_PT_MultiSampleOutput == KERNEL_OPTION_TRUE
+	// Multi-sample output of the pass of the reconnection shift (MultiSampleOutput.h): every candidate of the final resampling with its coefficient. The
+	// selected sample of the reservoir is then not shaded below
+	bool multi_sample_output_shaded = false;
+	if (ReSTIR_PT_multi_sample_output_shades_pass(render_data, 0))
+	{
+		ReSTIRPTMultiSampleOutputVisiblePoint multi_sample_surface(ray_payload.material, ray_payload.volume_state, view_direction,
+																   closest_hit_info.shading_normal, closest_hit_info.geometric_normal,
+																   closest_hit_info.inter_point);
+
+		ColorRGB32F multi_sample_radiance;
+		multi_sample_output_shaded =
+			ReSTIR_PT_multi_sample_output_shade(render_data, 0, render_data.render_settings.restir_pt_settings.spatial_pass.input_reservoirs,
+												multi_sample_surface, pixel_index, random_number_generator, multi_sample_radiance);
+		if (multi_sample_output_shaded)
+			camera_outgoing_radiance += multi_sample_radiance;
+	}
+
+	if (!multi_sample_output_shaded && resampling_reservoir.UCW > 0.0f &&
+		(!resampling_reservoir.sample.di_sample || render_data.render_settings.enable_direct_lighting))
+#else
 	if (resampling_reservoir.UCW > 0.0f && (!resampling_reservoir.sample.di_sample || render_data.render_settings.enable_direct_lighting))
+#endif // #if ReSTIR_PT_MultiSampleOutput == KERNEL_OPTION_TRUE
 	{
 		// Only doing the shading if we do actually have a sample
 

@@ -34,6 +34,7 @@
 #include "Device/includes/BSDFs/BSDFDispatcher.h"
 #include "Device/includes/Intersect.h"
 #include "Device/includes/LightSampling/PDFConversion.h"
+#include "Device/includes/ReSTIR/PT/MultiSampleOutput.h"
 #include "Device/includes/ReSTIR/PT/Reservoir.h"
 #include "Device/includes/ReSTIR/PT/Utils.h"
 #include "Device/includes/ReSTIR/Surface.h"
@@ -378,6 +379,25 @@ HIPRT_DEVICE HIPRT_INLINE ColorRGB32F ReSTIR_PT_delta_replay_shade_pixel(const H
 		// The integrand of the level is evaluated at the mirror point with the full precision normals and material of its hit
 		ReSTIRPTSurface mirror_surface =
 			ReSTIR_PT_delta_replay_get_full_precision_surface(render_data, delta_replay.g_buffers[level], pixel_index, random_number_generator);
+
+#if ReSTIR_PT_MultiSampleOutput == KERNEL_OPTION_TRUE
+		// Multi-sample output of the pass of the level (MultiSampleOutput.h): every candidate of its final resampling at the mirror point
+		if (ReSTIR_PT_multi_sample_output_shades_pass(render_data, level))
+		{
+			ReSTIRPTMultiSampleOutputVisiblePoint multi_sample_surface(mirror_surface.material, mirror_surface.ray_volume_state, mirror_surface.view_direction,
+																	   mirror_surface.shading_normal, mirror_surface.geometric_normal,
+																	   mirror_surface.shading_point);
+
+			ColorRGB32F multi_sample_radiance;
+			if (ReSTIR_PT_multi_sample_output_shade(render_data, level, delta_replay.level_input_reservoirs[level - 1], multi_sample_surface, pixel_index,
+													random_number_generator, multi_sample_radiance))
+			{
+				radiance += delta_factor * multi_sample_radiance;
+
+				continue;
+			}
+		}
+#endif // #if ReSTIR_PT_MultiSampleOutput == KERNEL_OPTION_TRUE
 
 		radiance += delta_factor * ReSTIR_PT_delta_replay_shade_sample(render_data, level_reservoir, mirror_surface, random_number_generator);
 	}

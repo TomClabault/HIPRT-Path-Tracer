@@ -7,6 +7,7 @@
 #define DEVICE_RESTIR_PT_SPATIAL_REUSE_SPMIS_UNION_DOMAIN_SHADOW_SPLIT_PREPARE_H
 
 #include "Device/includes/FixIntellisense.h"
+#include "Device/includes/ReSTIR/PT/MultiSampleOutput.h"
 #include "Device/includes/ReSTIR/PT/SpatialGroupwiseMISWeight.h"
 #include "Device/includes/ReSTIR/PT/SpatialTargetFunctionBSDFApproximation.h"
 #include "Device/includes/ReSTIR/PT/SpatialSPMISUnionDomain.h"
@@ -124,6 +125,14 @@ HIPRT_DEVICE HIPRT_FORCEINLINE void spmis_union_domain_shadow_split_prepare_pixe
 		shadow_split_buffers.prepare_flags[center_pixel_index] = RESTIR_PT_SPMIS_UNION_DOMAIN_SHADOW_SPLIT_PIXEL_DONE_BIT;
 		shadow_split_buffers.resolve_flags[center_pixel_index] = RESTIR_PT_SPMIS_UNION_DOMAIN_SHADOW_SPLIT_RESOLVE_DONE_BIT;
 
+#if ReSTIR_PT_MultiSampleOutput == KERNEL_OPTION_TRUE
+		// Multi-sample output: no candidate list, the output reservoir is the estimate of the pixel
+		if (ReSTIR_PT_multi_sample_output_writes_candidates(render_data))
+			render_data.render_settings.restir_pt_settings.multi_sample_output
+				.candidate_masks[render_data.render_settings.restir_pt_settings.delta_replay.current_level][center_pixel_index] =
+				RESTIR_PT_MULTI_SAMPLE_OUTPUT_FALLBACK_BIT;
+#endif // #if ReSTIR_PT_MultiSampleOutput == KERNEL_OPTION_TRUE
+
 		return;
 	}
 
@@ -139,6 +148,14 @@ HIPRT_DEVICE HIPRT_FORCEINLINE void spmis_union_domain_shadow_split_prepare_pixe
 		render_data.render_settings.restir_pt_settings.spatial_pass.output_reservoirs[center_pixel_index] = input_reservoir_buffer[center_pixel_index];
 		shadow_split_buffers.prepare_flags[center_pixel_index] = RESTIR_PT_SPMIS_UNION_DOMAIN_SHADOW_SPLIT_PIXEL_DONE_BIT;
 		shadow_split_buffers.resolve_flags[center_pixel_index] = RESTIR_PT_SPMIS_UNION_DOMAIN_SHADOW_SPLIT_RESOLVE_DONE_BIT;
+
+#if ReSTIR_PT_MultiSampleOutput == KERNEL_OPTION_TRUE
+		// Multi-sample output: no candidate list, the output reservoir is the estimate of the pixel
+		if (ReSTIR_PT_multi_sample_output_writes_candidates(render_data))
+			render_data.render_settings.restir_pt_settings.multi_sample_output
+				.candidate_masks[render_data.render_settings.restir_pt_settings.delta_replay.current_level][center_pixel_index] =
+				RESTIR_PT_MULTI_SAMPLE_OUTPUT_FALLBACK_BIT;
+#endif // #if ReSTIR_PT_MultiSampleOutput == KERNEL_OPTION_TRUE
 
 		return;
 	}

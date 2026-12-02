@@ -8,6 +8,7 @@
 
 #include "Device/includes/FixIntellisense.h"
 #include "Device/includes/ReSTIR/Jacobian.h"
+#include "Device/includes/ReSTIR/PT/MultiSampleOutput.h"
 #include "Device/includes/ReSTIR/PT/SpatialGroupwiseMISWeight.h"
 #include "Device/includes/ReSTIR/PT/SpatialTargetFunctionBSDFApproximation.h"
 #include "Device/includes/ReSTIR/PT/SpatialSPMISUnionDomain.h"
@@ -195,6 +196,18 @@ HIPRT_DEVICE HIPRT_FORCEINLINE void spmis_union_domain_shadow_split_weights_pixe
 		float canonical_resampling_target_function =
 			spmis_union_domain_shadow_split_canonical_resampling_target_function(center_pixel_reservoir, canonical_numerator);
 		shadow_split_buffers.canonical_weights[center_pixel_index] = canonical_mis_weight * canonical_resampling_target_function * center_pixel_reservoir.UCW;
+
+#if ReSTIR_PT_MultiSampleOutput == KERNEL_OPTION_TRUE
+		// Multi-sample output: the resampling target function of the canonical sample, its coefficient is its resampling weight over it (resolve kernel)
+		if (ReSTIR_PT_multi_sample_output_writes_candidates(render_data))
+		{
+			const ReSTIRPTMultiSampleOutputSettings& multi_sample_output = render_data.render_settings.restir_pt_settings.multi_sample_output;
+			int pass													 = render_data.render_settings.restir_pt_settings.delta_replay.current_level;
+
+			multi_sample_output.candidate_coefficients[pass][RESTIR_PT_MULTI_SAMPLE_OUTPUT_CANONICAL_SLOT * pixel_count + center_pixel_index] =
+				canonical_resampling_target_function;
+		}
+#endif // #if ReSTIR_PT_MultiSampleOutput == KERNEL_OPTION_TRUE
 
 		resolve_flags |= RESTIR_PT_SPMIS_UNION_DOMAIN_SHADOW_SPLIT_RESOLVE_CANONICAL_BIT;
 	}

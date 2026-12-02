@@ -120,6 +120,19 @@
  */
 #define ReSTIR_PT_DeltaReplayShift KERNEL_OPTION_FALSE
 
+/**
+ * Multi-sample output of the union domain reuse (see ReSTIR_PT_DeltaReplayShift for the conditions of the union domain reuse): the shading evaluates every
+ * candidate of the final resampling of the pixel (the neighbors' samples and the canonical sample), each weighted by its resampling weight over its
+ * resampling target function, instead of the one sample that the resampling selects. The conditional expectation of the single-sample estimate: unbiased,
+ * with less variance, for one more path contribution evaluation per candidate in the shading. Applies to the pass of the reconnection shift and to the
+ * passes of the levels of the delta replay shift. See Device/includes/ReSTIR/PT/MultiSampleOutput.h and ReSTIRPTMultiSampleOutputSettings.
+ *
+ * With KERNEL_OPTION_FALSE, none of its code is compiled: the kernels are the ones of the single-sample output
+ *
+ *	- KERNEL_OPTION_TRUE or KERNEL_OPTION_FALSE values are accepted
+ */
+#define ReSTIR_PT_MultiSampleOutput KERNEL_OPTION_FALSE
+
 #endif // #ifndef __KERNELCC__
 
 // Maximum number of perfectly smooth reflection bounces replayed by the delta replay shift (ReSTIRPTDeltaReplaySettings::levels)

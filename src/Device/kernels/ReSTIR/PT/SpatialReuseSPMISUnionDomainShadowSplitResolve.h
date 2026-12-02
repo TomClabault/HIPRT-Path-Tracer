@@ -13,6 +13,7 @@
 #endif
 
 #include "Device/includes/FixIntellisense.h"
+#include "Device/includes/ReSTIR/PT/MultiSampleOutput.h"
 #include "Device/includes/ReSTIR/PT/SpatialSPMISUnionDomainShadowSplit.h"
 
 #include "HostDeviceCommon/KernelOptions/KernelOptions.h"
@@ -47,6 +48,14 @@ HIPRT_DEVICE void spmis_union_domain_shadow_split_resolve_pixel(HIPRTRenderData&
 	// The canonical sample is the candidate after the neighbor slots
 	constexpr int canonical_candidate = RESTIR_PT_SPMIS_UNION_DOMAIN_MAX_NEIGHBORS;
 
+#if ReSTIR_PT_MultiSampleOutput == KERNEL_OPTION_TRUE
+	// Multi-sample output (MultiSampleOutput.h): every candidate with its coefficient, resampling weight over resampling target function
+	bool multi_sample_output											  = ReSTIR_PT_multi_sample_output_writes_candidates(render_data);
+	int multi_sample_pass												  = render_data.render_settings.restir_pt_settings.delta_replay.current_level;
+	const ReSTIRPTMultiSampleOutputSettings& multi_sample_output_settings = render_data.render_settings.restir_pt_settings.multi_sample_output;
+	unsigned int multi_sample_candidate_mask							  = 0;
+#endif // #if ReSTIR_PT_MultiSampleOutput == KERNEL_OPTION_TRUE
+
 	float weight_sum = 0.0f;
 	// -1 = nothing selected
 	int selected_candidate = -1;
@@ -69,6 +78,17 @@ HIPRT_DEVICE void spmis_union_domain_shadow_split_resolve_pixel(HIPRTRenderData&
 		if (!(weight > 0.0f))
 			continue;
 
+#if ReSTIR_PT_MultiSampleOutput == KERNEL_OPTION_TRUE
+		if (multi_sample_output)
+		{
+			multi_sample_output_settings.candidate_pixels[multi_sample_pass][slot_entry_index] = shadow_split_buffers.neighbor_pixels[slot_entry_index];
+			multi_sample_output_settings.candidate_coefficients[multi_sample_pass][slot_entry_index] =
+				weight / shadow_split_buffers.neighbor_targets[slot_entry_index];
+
+			multi_sample_candidate_mask |= 1u << slot;
+		}
+#endif // #if ReSTIR_PT_MultiSampleOutput == KERNEL_OPTION_TRUE
+
 		weight_sum += weight;
 		if (acceptance_uniform < weight / weight_sum)
 			selected_candidate = static_cast<int>(slot);
@@ -84,8 +104,26 @@ HIPRT_DEVICE void spmis_union_domain_shadow_split_resolve_pixel(HIPRTRenderData&
 			weight_sum += weight;
 			if (acceptance_uniform < weight / weight_sum)
 				selected_candidate = canonical_candidate;
+
+#if ReSTIR_PT_MultiSampleOutput == KERNEL_OPTION_TRUE
+			// The weights kernel stored the resampling target function of the canonical sample in its coefficient
+			if (multi_sample_output)
+			{
+				unsigned int canonical_entry_index = RESTIR_PT_MULTI_SAMPLE_OUTPUT_CANONICAL_SLOT * pixel_count + center_pixel_index;
+
+				float canonical_target_function = multi_sample_output_settings.candidate_coefficients[multi_sample_pass][canonical_entry_index];
+				multi_sample_output_settings.candidate_coefficients[multi_sample_pass][canonical_entry_index] = weight / canonical_target_function;
+
+				multi_sample_candidate_mask |= RESTIR_PT_MULTI_SAMPLE_OUTPUT_CANONICAL_BIT;
+			}
+#endif // #if ReSTIR_PT_MultiSampleOutput == KERNEL_OPTION_TRUE
 		}
 	}
+
+#if ReSTIR_PT_MultiSampleOutput == KERNEL_OPTION_TRUE
+	if (multi_sample_output)
+		multi_sample_output_settings.candidate_masks[multi_sample_pass][center_pixel_index] = multi_sample_candidate_mask;
+#endif // #if ReSTIR_PT_MultiSampleOutput == KERNEL_OPTION_TRUE
 
 	ReSTIRPTReservoir spatial_reuse_output_reservoir;
 

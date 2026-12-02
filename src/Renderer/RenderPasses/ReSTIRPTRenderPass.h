@@ -44,6 +44,8 @@ struct ReSTIRPTVRAMUsage
 
 	// Buffers of the delta replay shift (ReSTIR_PT_DeltaReplayShift), only allocated while the shift can run
 	std::size_t delta_replay_buffers = 0;
+	// Candidate lists of the multi-sample output (ReSTIR_PT_MultiSampleOutput), only allocated while it can run
+	std::size_t multi_sample_output_buffers = 0;
 
 	std::size_t get_reservoirs_bytes() const
 	{
@@ -63,7 +65,7 @@ struct ReSTIRPTVRAMUsage
 
 	std::size_t get_total_bytes() const
 	{
-		return get_reservoirs_bytes() + get_spmis_bytes() + get_wavefront_bytes() + delta_replay_buffers;
+		return get_reservoirs_bytes() + get_spmis_bytes() + get_wavefront_bytes() + delta_replay_buffers + multi_sample_output_buffers;
 	}
 };
 
@@ -238,6 +240,21 @@ private:
 	void launch_delta_replay_level_passes(HIPRTRenderData& render_data, GPUKernelCompilerOptions& compiler_options);
 
 	/**
+	 * Multi-sample output of the union domain reuse (Device/includes/ReSTIR/PT/MultiSampleOutput.h, ReSTIRPTMultiSampleOutput.cpp).
+	 *
+	 * Number of passes whose candidates are kept: 0 when the kernels are not compiled with the multi-sample output (ReSTIR_PT_MultiSampleOutput) or the
+	 * spatial reuse does not take the union domain path, otherwise the pass of the reconnection shift and the passes of the levels of the delta replay
+	 * shift
+	 */
+	int get_multi_sample_output_pass_count(const HIPRTRenderData& render_data, GPUKernelCompilerOptions& compiler_options) const;
+	bool multi_sample_output_active(const HIPRTRenderData& render_data, GPUKernelCompilerOptions& compiler_options) const;
+	/**
+	 * Allocates or frees the candidate lists, returns true if they were
+	 */
+	bool pre_render_update_multi_sample_output_buffers(const HIPRTRenderData& render_data, GPUKernelCompilerOptions& compiler_options);
+	void update_render_data_multi_sample_output(HIPRTRenderData& render_data);
+
+	/**
 	 * Name of the kernel of the material family 'family_index' whose name for the KernelMaterialSpecializationAll family is 'kernel_id'
 	 */
 	static std::string get_material_family_kernel_id(const std::string& kernel_id, unsigned int family_index);
@@ -317,6 +334,14 @@ private:
 
 	DeltaReplayAutoState m_delta_replay_auto_state = DeltaReplayAutoState::UNKNOWN;
 	float m_delta_replay_auto_reused_share		   = -1.0f;
+
+	// Candidate lists of the multi-sample output, see get_multi_sample_output_pass_count(). Allocated for 'm_multi_sample_output_pixel_count' pixels and
+	// the first 'm_multi_sample_output_allocated_passes' passes
+	OrochiBuffer<unsigned int> m_multi_sample_output_masks[RESTIR_PT_MULTI_SAMPLE_OUTPUT_PASS_COUNT];
+	OrochiBuffer<unsigned int> m_multi_sample_output_pixels[RESTIR_PT_MULTI_SAMPLE_OUTPUT_PASS_COUNT];
+	OrochiBuffer<float> m_multi_sample_output_coefficients[RESTIR_PT_MULTI_SAMPLE_OUTPUT_PASS_COUNT];
+	unsigned int m_multi_sample_output_pixel_count = 0;
+	int m_multi_sample_output_allocated_passes	   = 0;
 };
 
 #endif // #ifndef RESTIR_PT_RENDER_PASS_H

@@ -94,6 +94,7 @@ public:
 	static const std::string RESTIR_PT_MIS_WEIGHTS_TYPE;
 	static const std::string RESTIR_PT_DEBUG_VIEW_SHADE_ONLY_INITIAL_CANDIDATES_ENABLED;
 	static const std::string RESTIR_PT_DELTA_REPLAY_SHIFT;
+	static const std::string RESTIR_PT_MULTI_SAMPLE_OUTPUT;
 
 	static const std::string RESTIR_PG_ENABLE;
 	static const std::string RESTIR_PG_DISTRIBUTION_COMPONENT_COUNT;

@@ -8,6 +8,7 @@
 
 #include "HostDeviceCommon/KernelOptions/ReSTIRPTOptions.h"
 #include "HostDeviceCommon/ReSTIR/ReSTIRPTDeltaReplaySettings.h"
+#include "HostDeviceCommon/ReSTIR/ReSTIRPTMultiSampleOutputSettings.h"
 #include "HostDeviceCommon/ReSTIR/ReSTIRPTSPMISSettings.h"
 
 struct ReSTIRPTReservoir;
@@ -184,6 +185,8 @@ struct ReSTIRPTSettings
 	ReSTIRPTSPMISSettings spmis_settings;
 	// Delta replay shift of the union domain reuse (ReSTIR_PT_DeltaReplayShift kernel option)
 	ReSTIRPTDeltaReplaySettings delta_replay;
+	// Multi-sample output of the union domain reuse (ReSTIR_PT_MultiSampleOutput kernel option)
+	ReSTIRPTMultiSampleOutputSettings multi_sample_output;
 
 	ReSTIRPTNeighborSimiliaritySettings neighbor_similarity_settings;
 

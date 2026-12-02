@@ -1781,38 +1781,40 @@ void ImGuiSettingsWindow::draw_sampling_panel()
 						last_vram_usage = m_renderer->get_ReSTIR_PT_render_pass()->get_VRAM_usage_breakdown();
 					ImGui::Text("VRAM Usage: %.3fMB", last_vram_usage.get_total_bytes() / 1000000.0f);
 
-					std::string restir_pt_vram_tooltip = std::format(
-						"Breakdown:\n"
-						"  - Reservoirs: {:.3f}MB\n"
-						"    - Initial candidates: {:.3f}MB\n"
-						"    - Initial candidates working samples: {:.3f}MB\n"
-						"    - Temporal reuse: {:.3f}MB\n"
-						"    - Spatial reuse: {:.3f}MB\n"
-						"  - SPMIS spatial reuse: {:.3f}MB\n"
-						"    - Pixel hashes and checksums: {:.3f}MB\n"
-						"    - Pixel cell indices: {:.3f}MB\n"
-						"    - Cell counters and offsets: {:.3f}MB\n"
-						"    - Cell CDFs and LUTs: {:.3f}MB\n"
-						"    - Cell variance: {:.3f}MB\n"
-						"    - Union domain neighbor records: {:.3f}MB\n"
-						"    - Union domain cell alias tables: {:.3f}MB\n"
-						"    - Union domain cache: {:.3f}MB\n"
-						"    - Union domain shadow split state: {:.3f}MB\n"
-						"  - Wavefront initial candidates: {:.3f}MB\n"
-						"    - Staging buffers: {:.3f}MB\n"
-						"    - Path data: {:.3f}MB\n"
-						"    - Primary material family queues backup: {:.3f}MB\n"
-						"  - Delta replay shift: {:.3f}MB\n",
-						last_vram_usage.get_reservoirs_bytes() / 1000000.0f, last_vram_usage.initial_candidates_reservoirs / 1000000.0f,
-						last_vram_usage.initial_candidates_working_samples / 1000000.0f, last_vram_usage.temporal_reservoirs / 1000000.0f,
-						last_vram_usage.spatial_reservoirs / 1000000.0f, last_vram_usage.get_spmis_bytes() / 1000000.0f,
-						last_vram_usage.spmis_pixel_hashes / 1000000.0f, last_vram_usage.spmis_pixel_cell_indices / 1000000.0f,
-						last_vram_usage.spmis_cell_counters_and_offsets / 1000000.0f, last_vram_usage.spmis_cell_cdfs / 1000000.0f,
-						last_vram_usage.spmis_cell_variance / 1000000.0f, last_vram_usage.spmis_union_domain_neighbor_records / 1000000.0f,
-						last_vram_usage.spmis_union_domain_cell_alias_tables / 1000000.0f, last_vram_usage.spmis_union_domain_cache / 1000000.0f,
-						last_vram_usage.spmis_union_domain_shadow_split / 1000000.0f, last_vram_usage.get_wavefront_bytes() / 1000000.0f,
-						last_vram_usage.wavefront_staging_buffers / 1000000.0f, last_vram_usage.wavefront_path_data / 1000000.0f,
-						last_vram_usage.wavefront_primary_material_family_queues_backup / 1000000.0f, last_vram_usage.delta_replay_buffers / 1000000.0f);
+					std::string restir_pt_vram_tooltip =
+						std::format("Breakdown:\n"
+									"  - Reservoirs: {:.3f}MB\n"
+									"    - Initial candidates: {:.3f}MB\n"
+									"    - Initial candidates working samples: {:.3f}MB\n"
+									"    - Temporal reuse: {:.3f}MB\n"
+									"    - Spatial reuse: {:.3f}MB\n"
+									"  - SPMIS spatial reuse: {:.3f}MB\n"
+									"    - Pixel hashes and checksums: {:.3f}MB\n"
+									"    - Pixel cell indices: {:.3f}MB\n"
+									"    - Cell counters and offsets: {:.3f}MB\n"
+									"    - Cell CDFs and LUTs: {:.3f}MB\n"
+									"    - Cell variance: {:.3f}MB\n"
+									"    - Union domain neighbor records: {:.3f}MB\n"
+									"    - Union domain cell alias tables: {:.3f}MB\n"
+									"    - Union domain cache: {:.3f}MB\n"
+									"    - Union domain shadow split state: {:.3f}MB\n"
+									"  - Wavefront initial candidates: {:.3f}MB\n"
+									"    - Staging buffers: {:.3f}MB\n"
+									"    - Path data: {:.3f}MB\n"
+									"    - Primary material family queues backup: {:.3f}MB\n"
+									"  - Delta replay shift: {:.3f}MB\n"
+									"  - Multi-sample output: {:.3f}MB\n",
+									last_vram_usage.get_reservoirs_bytes() / 1000000.0f, last_vram_usage.initial_candidates_reservoirs / 1000000.0f,
+									last_vram_usage.initial_candidates_working_samples / 1000000.0f, last_vram_usage.temporal_reservoirs / 1000000.0f,
+									last_vram_usage.spatial_reservoirs / 1000000.0f, last_vram_usage.get_spmis_bytes() / 1000000.0f,
+									last_vram_usage.spmis_pixel_hashes / 1000000.0f, last_vram_usage.spmis_pixel_cell_indices / 1000000.0f,
+									last_vram_usage.spmis_cell_counters_and_offsets / 1000000.0f, last_vram_usage.spmis_cell_cdfs / 1000000.0f,
+									last_vram_usage.spmis_cell_variance / 1000000.0f, last_vram_usage.spmis_union_domain_neighbor_records / 1000000.0f,
+									last_vram_usage.spmis_union_domain_cell_alias_tables / 1000000.0f, last_vram_usage.spmis_union_domain_cache / 1000000.0f,
+									last_vram_usage.spmis_union_domain_shadow_split / 1000000.0f, last_vram_usage.get_wavefront_bytes() / 1000000.0f,
+									last_vram_usage.wavefront_staging_buffers / 1000000.0f, last_vram_usage.wavefront_path_data / 1000000.0f,
+									last_vram_usage.wavefront_primary_material_family_queues_backup / 1000000.0f,
+									last_vram_usage.delta_replay_buffers / 1000000.0f, last_vram_usage.multi_sample_output_buffers / 1000000.0f);
 
 					ImGuiRenderer::show_help_marker(restir_pt_vram_tooltip.c_str());
 
@@ -3795,6 +3797,23 @@ void ImGuiSettingsWindow::draw_ReSTIR_PT_SPMIS_settings_panel()
 		ImGuiRenderer::show_help_marker("Domains with at most that many contributing neighbors are sampled exactly (all their neighbors are evaluated). "
 										"Larger domains draw that many stratified candidates in total, split over the neighbors.");
 		ImGui::EndDisabled();
+
+		std::shared_ptr<GPUKernelCompilerOptions> global_kernel_options = m_renderer->get_global_compiler_options();
+
+		bool use_multi_sample_output = global_kernel_options->get_macro_value(GPUKernelCompilerOptions::RESTIR_PT_MULTI_SAMPLE_OUTPUT);
+		if (ImGui::Checkbox("Multi-sample output", &use_multi_sample_output))
+		{
+			global_kernel_options->set_macro_value(GPUKernelCompilerOptions::RESTIR_PT_MULTI_SAMPLE_OUTPUT,
+												   use_multi_sample_output ? KERNEL_OPTION_TRUE : KERNEL_OPTION_FALSE);
+			m_renderer->recompile_kernels();
+
+			m_render_window->set_render_dirty(true);
+		}
+		ImGuiRenderer::show_help_marker(
+			"The shading evaluates every candidate of the final resampling of the pixel (the samples of the chosen neighbors and the pixel's own "
+			"sample), each weighted by its resampling weight over its target function, instead of the one sample that the resampling selects. "
+			"Unbiased, with less variance, for one more path contribution evaluation per candidate in the shading. Applies to the union domain "
+			"reuse and to the passes of the delta replay shift.\n\nChanging this recompiles the kernels.");
 
 		ImGui::Dummy(ImVec2(0.0f, 20.0f));
 		ImGui::SeparatorText("Non-canonical sampling");

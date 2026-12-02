@@ -538,6 +538,8 @@ bool ReSTIRPTRenderPass::pre_frame_render_update(float delta_time)
 
 		render_data_invalidated |= pre_render_update_spmis_buffers(render_data, *m_renderer->get_global_compiler_options());
 		render_data_invalidated |= pre_render_update_delta_replay_buffers(render_data, *m_renderer->get_global_compiler_options());
+		// After the delta replay buffers: the multi-sample output keeps a candidate list per level of the shift
+		render_data_invalidated |= pre_render_update_multi_sample_output_buffers(render_data, *m_renderer->get_global_compiler_options());
 		render_data_invalidated |= pre_render_update_wavefront_buffers();
 
 		// Arbitrary setting this one so that we're sure it's pointing to a valid buffer when all the buffers are resized
@@ -570,8 +572,9 @@ bool ReSTIRPTRenderPass::pre_frame_render_update(float delta_time)
 
 		render_data_invalidated |= m_spmis_data.free();
 		render_data_invalidated |= free_spmis_union_domain_shadow_split_buffer();
-		// The buffers of the delta replay shift are not needed when the render pass is not used
+		// The buffers of the delta replay shift and of the multi-sample output are not needed when the render pass is not used
 		render_data_invalidated |= pre_render_update_delta_replay_buffers(render_data, *m_renderer->get_global_compiler_options());
+		render_data_invalidated |= pre_render_update_multi_sample_output_buffers(render_data, *m_renderer->get_global_compiler_options());
 		render_data_invalidated |= free_wavefront_buffers();
 	}
 
@@ -1307,8 +1310,9 @@ void ReSTIRPTRenderPass::update_render_data()
 		m_wavefront_common.update_render_data_wavefront_data(render_data, true, *m_compiler_options);
 		render_data.restir_pt_wavefront_data = m_restir_pt_wavefront_data.to_device();
 
-		// After the union domain buffers: the delta replay shift only runs with the union domain reuse
+		// After the union domain buffers: the delta replay shift and the multi-sample output only run with the union domain reuse
 		update_render_data_delta_replay(render_data);
+		update_render_data_multi_sample_output(render_data);
 	}
 	else
 	{
@@ -1322,8 +1326,9 @@ void ReSTIRPTRenderPass::update_render_data()
 
 		render_data.render_settings.restir_pt_settings.spmis_settings.union_domain.shadow_split_buffers = ReSTIRPTSPMISUnionDomainShadowSplitBuffers();
 
-		// The kernels use the delta replay shift only with this pointer set
+		// The kernels use the delta replay shift and the multi-sample output only with these pointers set
 		render_data.render_settings.restir_pt_settings.delta_replay.path_levels = nullptr;
+		render_data.render_settings.restir_pt_settings.multi_sample_output		= ReSTIRPTMultiSampleOutputSettings();
 
 		// The wavefront data is written by the wavefront render pass when this render pass is not used, see WavefrontRenderPass::update_render_data()
 		render_data.restir_pt_wavefront_data = ReSTIRPTWavefrontDataDevice();
@@ -1453,6 +1458,10 @@ ReSTIRPTVRAMUsage ReSTIRPTRenderPass::get_VRAM_usage_breakdown() const
 
 	vram_usage.delta_replay_buffers += m_delta_replay_exact_radiance.get_byte_size() + m_delta_replay_sample_classes.get_byte_size() +
 									   m_delta_replay_path_levels.get_byte_size() + m_delta_replay_frame_counters.get_byte_size();
+
+	for (int pass = 0; pass < RESTIR_PT_MULTI_SAMPLE_OUTPUT_PASS_COUNT; pass++)
+		vram_usage.multi_sample_output_buffers += m_multi_sample_output_masks[pass].get_byte_size() + m_multi_sample_output_pixels[pass].get_byte_size() +
+												  m_multi_sample_output_coefficients[pass].get_byte_size();
 
 	return vram_usage;
 }

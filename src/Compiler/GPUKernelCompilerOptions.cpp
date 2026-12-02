@@ -97,6 +97,7 @@ const std::string GPUKernelCompilerOptions::RESTIR_PT_SPATIAL_TARGET_FUNCTION_VI
 const std::string GPUKernelCompilerOptions::RESTIR_PT_MIS_WEIGHTS_TYPE = "ReSTIR_PT_MISWeightsType";
 const std::string GPUKernelCompilerOptions::RESTIR_PT_DEBUG_VIEW_SHADE_ONLY_INITIAL_CANDIDATES_ENABLED = "ReSTIR_PT_DebugViewShadeOnlyInitialCandidatesEnabled";
 const std::string GPUKernelCompilerOptions::RESTIR_PT_DELTA_REPLAY_SHIFT = "ReSTIR_PT_DeltaReplayShift";
+const std::string GPUKernelCompilerOptions::RESTIR_PT_MULTI_SAMPLE_OUTPUT = "ReSTIR_PT_MultiSampleOutput";
 
 const std::string GPUKernelCompilerOptions::RESTIR_PG_ENABLE = "ReSTIRPGEnable";
 const std::string GPUKernelCompilerOptions::RESTIR_PG_DISTRIBUTION_COMPONENT_COUNT = "ReSTIRPGDistributionComponentCount";
@@ -189,6 +190,7 @@ const std::unordered_set<std::string> GPUKernelCompilerOptions::ALL_MACROS_NAMES
 	GPUKernelCompilerOptions::RESTIR_PT_MIS_WEIGHTS_TYPE,
 	GPUKernelCompilerOptions::RESTIR_PT_DEBUG_VIEW_SHADE_ONLY_INITIAL_CANDIDATES_ENABLED,
 	GPUKernelCompilerOptions::RESTIR_PT_DELTA_REPLAY_SHIFT,
+	GPUKernelCompilerOptions::RESTIR_PT_MULTI_SAMPLE_OUTPUT,
 
 	GPUKernelCompilerOptions::RESTIR_PG_ENABLE,
 	GPUKernelCompilerOptions::RESTIR_PG_DISTRIBUTION_COMPONENT_COUNT,
@@ -290,6 +292,7 @@ GPUKernelCompilerOptions::GPUKernelCompilerOptions()
 	m_options_macro_map[GPUKernelCompilerOptions::RESTIR_PT_MIS_WEIGHTS_TYPE] = std::make_shared<int>(ReSTIR_PT_MISWeightsType);
 	m_options_macro_map[GPUKernelCompilerOptions::RESTIR_PT_DEBUG_VIEW_SHADE_ONLY_INITIAL_CANDIDATES_ENABLED] = std::make_shared<int>(ReSTIR_PT_DebugViewShadeOnlyInitialCandidatesEnabled);
 	m_options_macro_map[GPUKernelCompilerOptions::RESTIR_PT_DELTA_REPLAY_SHIFT] = std::make_shared<int>(ReSTIR_PT_DeltaReplayShift);
+	m_options_macro_map[GPUKernelCompilerOptions::RESTIR_PT_MULTI_SAMPLE_OUTPUT] = std::make_shared<int>(ReSTIR_PT_MultiSampleOutput);
 
 	m_options_macro_map[GPUKernelCompilerOptions::RESTIR_PG_ENABLE] = std::make_shared<int>(ReSTIRPGEnable);
 	m_options_macro_map[GPUKernelCompilerOptions::RESTIR_PG_DISTRIBUTION_COMPONENT_COUNT] = std::make_shared<int>(ReSTIRPGDistributionComponentCount);
