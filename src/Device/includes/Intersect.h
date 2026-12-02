@@ -251,6 +251,38 @@ HIPRT_DEVICE void get_surface_normals_at_point(const HIPRTRenderData& render_dat
 	fix_backfacing_normals(out_hit_info, view_direction);
 }
 
+/**
+ * Texture coordinates of the surface at 'point', a point of the triangle 'primitive_index': the texcoords that trace_main_path_ray() interpolates for a
+ * hit at that point, interpolated here with the barycentric coordinates of the point (those of get_surface_normals_at_point()) instead of the 'uv' of
+ * the hit, for a point whose texcoords are not stored
+ */
+HIPRT_DEVICE float2_t get_texcoords_at_point(const HIPRTRenderData& render_data, int primitive_index, const float3_t& point)
+{
+	TriangleIndices triangle_vertex_indices = load_triangle_vertex_indices(render_data.buffers.triangles_indices, primitive_index);
+	TriangleTexcoords triangle_texcoords	= load_triangle_texcoords(render_data.buffers.texcoords, triangle_vertex_indices);
+
+	float3_t vertex_A = render_data.buffers.vertices_positions[triangle_vertex_indices.x];
+	float3_t vertex_B = render_data.buffers.vertices_positions[triangle_vertex_indices.y];
+	float3_t vertex_C = render_data.buffers.vertices_positions[triangle_vertex_indices.z];
+
+	float3_t edge_AB	= vertex_B - vertex_A;
+	float3_t edge_AC	= vertex_C - vertex_A;
+	float3_t A_to_point = point - vertex_A;
+
+	// Weights of the vertices B and C, the convention of uv_interpolate()
+	float dot_AB_AB			  = hippt::dot(edge_AB, edge_AB);
+	float dot_AB_AC			  = hippt::dot(edge_AB, edge_AC);
+	float dot_AC_AC			  = hippt::dot(edge_AC, edge_AC);
+	float dot_point_AB		  = hippt::dot(A_to_point, edge_AB);
+	float dot_point_AC		  = hippt::dot(A_to_point, edge_AC);
+	float determinant_inverse = 1.0f / (dot_AB_AB * dot_AC_AC - dot_AB_AC * dot_AB_AC);
+
+	float2_t barycentric_coordinates = make_float2((dot_AC_AC * dot_point_AB - dot_AB_AC * dot_point_AC) * determinant_inverse,
+												   (dot_AB_AB * dot_point_AC - dot_AB_AC * dot_point_AB) * determinant_inverse);
+
+	return uv_interpolate(triangle_texcoords, barycentric_coordinates);
+}
+
 #ifndef __KERNELCC__
 #include "Renderer/BVH.h"
 HIPRT_DEVICE hiprtHit intersect_scene_cpu(

@@ -1781,37 +1781,38 @@ void ImGuiSettingsWindow::draw_sampling_panel()
 						last_vram_usage = m_renderer->get_ReSTIR_PT_render_pass()->get_VRAM_usage_breakdown();
 					ImGui::Text("VRAM Usage: %.3fMB", last_vram_usage.get_total_bytes() / 1000000.0f);
 
-					std::string restir_pt_vram_tooltip =
-						std::format("Breakdown:\n"
-									"  - Reservoirs: {:.3f}MB\n"
-									"    - Initial candidates: {:.3f}MB\n"
-									"    - Initial candidates working samples: {:.3f}MB\n"
-									"    - Temporal reuse: {:.3f}MB\n"
-									"    - Spatial reuse: {:.3f}MB\n"
-									"  - SPMIS spatial reuse: {:.3f}MB\n"
-									"    - Pixel hashes and checksums: {:.3f}MB\n"
-									"    - Pixel cell indices: {:.3f}MB\n"
-									"    - Cell counters and offsets: {:.3f}MB\n"
-									"    - Cell CDFs and LUTs: {:.3f}MB\n"
-									"    - Cell variance: {:.3f}MB\n"
-									"    - Union domain neighbor records: {:.3f}MB\n"
-									"    - Union domain cell alias tables: {:.3f}MB\n"
-									"    - Union domain cache: {:.3f}MB\n"
-									"    - Union domain shadow split state: {:.3f}MB\n"
-									"  - Wavefront initial candidates: {:.3f}MB\n"
-									"    - Staging buffers: {:.3f}MB\n"
-									"    - Path data: {:.3f}MB\n"
-									"    - Primary material family queues backup: {:.3f}MB\n",
-									last_vram_usage.get_reservoirs_bytes() / 1000000.0f, last_vram_usage.initial_candidates_reservoirs / 1000000.0f,
-									last_vram_usage.initial_candidates_working_samples / 1000000.0f, last_vram_usage.temporal_reservoirs / 1000000.0f,
-									last_vram_usage.spatial_reservoirs / 1000000.0f, last_vram_usage.get_spmis_bytes() / 1000000.0f,
-									last_vram_usage.spmis_pixel_hashes / 1000000.0f, last_vram_usage.spmis_pixel_cell_indices / 1000000.0f,
-									last_vram_usage.spmis_cell_counters_and_offsets / 1000000.0f, last_vram_usage.spmis_cell_cdfs / 1000000.0f,
-									last_vram_usage.spmis_cell_variance / 1000000.0f, last_vram_usage.spmis_union_domain_neighbor_records / 1000000.0f,
-									last_vram_usage.spmis_union_domain_cell_alias_tables / 1000000.0f, last_vram_usage.spmis_union_domain_cache / 1000000.0f,
-									last_vram_usage.spmis_union_domain_shadow_split / 1000000.0f, last_vram_usage.get_wavefront_bytes() / 1000000.0f,
-									last_vram_usage.wavefront_staging_buffers / 1000000.0f, last_vram_usage.wavefront_path_data / 1000000.0f,
-									last_vram_usage.wavefront_primary_material_family_queues_backup / 1000000.0f);
+					std::string restir_pt_vram_tooltip = std::format(
+						"Breakdown:\n"
+						"  - Reservoirs: {:.3f}MB\n"
+						"    - Initial candidates: {:.3f}MB\n"
+						"    - Initial candidates working samples: {:.3f}MB\n"
+						"    - Temporal reuse: {:.3f}MB\n"
+						"    - Spatial reuse: {:.3f}MB\n"
+						"  - SPMIS spatial reuse: {:.3f}MB\n"
+						"    - Pixel hashes and checksums: {:.3f}MB\n"
+						"    - Pixel cell indices: {:.3f}MB\n"
+						"    - Cell counters and offsets: {:.3f}MB\n"
+						"    - Cell CDFs and LUTs: {:.3f}MB\n"
+						"    - Cell variance: {:.3f}MB\n"
+						"    - Union domain neighbor records: {:.3f}MB\n"
+						"    - Union domain cell alias tables: {:.3f}MB\n"
+						"    - Union domain cache: {:.3f}MB\n"
+						"    - Union domain shadow split state: {:.3f}MB\n"
+						"  - Wavefront initial candidates: {:.3f}MB\n"
+						"    - Staging buffers: {:.3f}MB\n"
+						"    - Path data: {:.3f}MB\n"
+						"    - Primary material family queues backup: {:.3f}MB\n"
+						"  - Delta replay shift: {:.3f}MB\n",
+						last_vram_usage.get_reservoirs_bytes() / 1000000.0f, last_vram_usage.initial_candidates_reservoirs / 1000000.0f,
+						last_vram_usage.initial_candidates_working_samples / 1000000.0f, last_vram_usage.temporal_reservoirs / 1000000.0f,
+						last_vram_usage.spatial_reservoirs / 1000000.0f, last_vram_usage.get_spmis_bytes() / 1000000.0f,
+						last_vram_usage.spmis_pixel_hashes / 1000000.0f, last_vram_usage.spmis_pixel_cell_indices / 1000000.0f,
+						last_vram_usage.spmis_cell_counters_and_offsets / 1000000.0f, last_vram_usage.spmis_cell_cdfs / 1000000.0f,
+						last_vram_usage.spmis_cell_variance / 1000000.0f, last_vram_usage.spmis_union_domain_neighbor_records / 1000000.0f,
+						last_vram_usage.spmis_union_domain_cell_alias_tables / 1000000.0f, last_vram_usage.spmis_union_domain_cache / 1000000.0f,
+						last_vram_usage.spmis_union_domain_shadow_split / 1000000.0f, last_vram_usage.get_wavefront_bytes() / 1000000.0f,
+						last_vram_usage.wavefront_staging_buffers / 1000000.0f, last_vram_usage.wavefront_path_data / 1000000.0f,
+						last_vram_usage.wavefront_primary_material_family_queues_backup / 1000000.0f, last_vram_usage.delta_replay_buffers / 1000000.0f);
 
 					ImGuiRenderer::show_help_marker(restir_pt_vram_tooltip.c_str());
 
@@ -1845,6 +1846,7 @@ void ImGuiSettingsWindow::draw_sampling_panel()
 
 					draw_ReSTIR_PT_bias_correction_panel();
 					draw_ReSTIR_PT_SPMIS_settings_panel();
+					draw_ReSTIR_PT_delta_replay_panel();
 
 					if (ImGui::CollapsingHeader("Debug"))
 					{
@@ -3857,6 +3859,71 @@ void ImGuiSettingsWindow::draw_ReSTIR_PT_SPMIS_settings_panel()
 	if (!using_spmis)
 		ImGuiRenderer::add_tooltip("Disabled because not using SPMIS");
 	ImGui::EndDisabled();
+}
+
+void ImGuiSettingsWindow::draw_ReSTIR_PT_delta_replay_panel()
+{
+	std::shared_ptr<GPUKernelCompilerOptions> global_kernel_options = m_renderer->get_global_compiler_options();
+	HIPRTRenderSettings& render_settings							= m_renderer->get_render_settings();
+	ReSTIRPTSettings& restir_pt_settings							= render_settings.restir_pt_settings;
+
+	if (ImGui::CollapsingHeader("Delta Replay Shift"))
+	{
+		ImGui::TreePush("ReSTIR PT - Delta replay shift tree");
+
+		bool use_delta_replay_shift = global_kernel_options->get_macro_value(GPUKernelCompilerOptions::RESTIR_PT_DELTA_REPLAY_SHIFT);
+		if (ImGui::Checkbox("Use delta replay shift", &use_delta_replay_shift))
+		{
+			global_kernel_options->set_macro_value(GPUKernelCompilerOptions::RESTIR_PT_DELTA_REPLAY_SHIFT,
+												   use_delta_replay_shift ? KERNEL_OPTION_TRUE : KERNEL_OPTION_FALSE);
+			m_renderer->recompile_kernels();
+
+			m_render_window->set_render_dirty(true);
+		}
+		ImGuiRenderer::show_help_marker(
+			"Reuses the paths whose first vertices took a perfectly smooth reflection lobe (mirrors, metals and coats of roughness 0), which the "
+			"reconnection shift keeps at their pixel: the delta bounces are replayed at the receiving pixel (its own mirror direction) and the path "
+			"reconnects at the first vertex after them. A mirror G-buffer is traced and the union domain reuse runs once more per replayed level, on "
+			"the mirror points of the pixels. Helps scenes with mirror-like surfaces, only costs elsewhere.\n\nChanging this recompiles the kernels.");
+
+		// The shift only runs in the union domain reuse, with the spatial reuse pass
+		bool delta_replay_used = compute_ReSTIR_PT_using_SPMIS_union_domain_boolean() && restir_pt_settings.spatial_pass.do_spatial_reuse_pass;
+		if (use_delta_replay_shift && !delta_replay_used)
+			ImGui::TextWrapped("Inactive: the delta replay shift needs the union domain reuse (\"SPMIS Settings\" > \"Union domain reuse\") and the "
+							   "spatial reuse pass.");
+
+		ImGui::BeginDisabled(!use_delta_replay_shift || !delta_replay_used);
+
+		ReSTIRPTDeltaReplaySettings& delta_replay_settings = restir_pt_settings.delta_replay;
+
+		if (ImGui::SliderInt("Replayed levels", &delta_replay_settings.levels, 1, RESTIR_PT_DELTA_REPLAY_MAX_LEVELS, "%d", ImGuiSliderFlags_AlwaysClamp))
+			m_render_window->set_render_dirty(true);
+		ImGuiRenderer::show_help_marker("How many consecutive perfectly smooth reflection bounces are replayed. Each level traces a mirror G-buffer and "
+										"runs the union domain reuse once more, on the mirror points of the pixels. Deeper delta chains stay at their pixel.");
+
+		if (ImGui::SliderFloat("Min. delta factor", &delta_replay_settings.min_delta_factor, 0.0f, 1.0f, "%.3f", ImGuiSliderFlags_AlwaysClamp))
+			m_render_window->set_render_dirty(true);
+		ImGuiRenderer::show_help_marker("Pixels whose mirror reflectance (luminance of the product of the delta lobes up to the level) is below this value "
+										"keep their delta paths at their pixel: their mirror point is not reused. Any value is unbiased, it only trades "
+										"the cost of the level passes against their gain where the mirror part of the pixel is dim.");
+
+		if (ImGui::SliderInt("Level visibility pool size", &delta_replay_settings.level_visibility_pool_size, 0,
+							 RESTIR_PT_SPMIS_UNION_DOMAIN_MAX_VISIBILITY_POOL_SIZE, "%d", ImGuiSliderFlags_AlwaysClamp))
+			m_render_window->set_render_dirty(true);
+		ImGuiRenderer::show_help_marker("Visibility pool size of the reuse passes of the levels, 0 for the one of the union domain reuse (\"SPMIS "
+										"Settings\" > \"Union domain reuse\"). A smaller pool leaves more pixels of a mirror without a visible neighbor: "
+										"dark speckles in the reflections.");
+
+		if (ImGui::SliderInt("Level neighbor count", &delta_replay_settings.level_neighbor_count, 0, RESTIR_PT_SPMIS_UNION_DOMAIN_MAX_NEIGHBORS, "%d",
+							 ImGuiSliderFlags_AlwaysClamp))
+			m_render_window->set_render_dirty(true);
+		ImGuiRenderer::show_help_marker("Neighbor count of the reuse passes of the levels, 0 for the one of the union domain reuse.");
+
+		ImGui::EndDisabled();
+
+		ImGui::TreePop();
+		ImGui::Dummy(ImVec2(0.0f, 20.0f));
+	}
 }
 
 void ImGuiSettingsWindow::draw_ReSTIR_PT_initial_candidates_panel()

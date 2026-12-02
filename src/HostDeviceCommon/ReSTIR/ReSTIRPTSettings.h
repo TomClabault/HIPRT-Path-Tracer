@@ -7,6 +7,7 @@
 #define HOST_DEVICE_RESTIR_PT_SETTINGS_H
 
 #include "HostDeviceCommon/KernelOptions/ReSTIRPTOptions.h"
+#include "HostDeviceCommon/ReSTIR/ReSTIRPTDeltaReplaySettings.h"
 #include "HostDeviceCommon/ReSTIR/ReSTIRPTSPMISSettings.h"
 
 struct ReSTIRPTReservoir;
@@ -181,6 +182,8 @@ struct ReSTIRPTSettings
 	// Settings for the spatial reuse pass
 	ReSTIRPTSpatialPassSettings spatial_pass;
 	ReSTIRPTSPMISSettings spmis_settings;
+	// Delta replay shift of the union domain reuse (ReSTIR_PT_DeltaReplayShift kernel option)
+	ReSTIRPTDeltaReplaySettings delta_replay;
 
 	ReSTIRPTNeighborSimiliaritySettings neighbor_similarity_settings;
 

@@ -10,6 +10,7 @@
 #include "Device/includes/Hash.h"
 #include "Device/includes/LightSampling/Envmap.h"
 #include "Device/includes/LightSampling/NEEEstimators.h"
+#include "Device/includes/ReSTIR/PT/DeltaReplay.h"
 #include "Device/includes/ReSTIR/PT/InitialCandidatesUtils.h"
 #include "Device/includes/ReSTIR/PT/Reservoir.h"
 #include "Device/includes/ReSTIR/PT/TargetFunction.h"
@@ -56,7 +57,10 @@ using ReSTIRPTWavefrontKernelMaterial =
  * of that light sample.
  *
  * 'learning_to_cluster_training_sample' is already filled with the cluster selection of 'cluster_sample'. 'cluster_sample.cluster_probability'
- * is the probability that the light candidates of the vertex sample the envmap, 1 when the envmap has its own light candidate
+ * is the probability that the light candidates of the vertex sample the envmap, 1 when the envmap has its own light candidate.
+ *
+ * With the delta replay shift, 'delta_replay_level' is the number of delta bounces of the path before this vertex, which is also the class of the
+ * candidates of the vertex (RESTIR_PT_DELTA_REPLAY_LEVEL_PARAMETER)
  */
 template <typename MaterialType>
 HIPRT_DEVICE void ReSTIR_PT_wavefront_add_learning_to_cluster_envmap_light_candidate(
@@ -73,7 +77,7 @@ HIPRT_DEVICE void ReSTIR_PT_wavefront_add_learning_to_cluster_envmap_light_candi
 	IlluminationAwareKDTreeLearningToClusterTrainingSample& learning_to_cluster_training_sample,
 	const LearningToClusterPixelObservationTarget& pixel_observation_target,
 	int x,
-	int y)
+	int y RESTIR_PT_DELTA_REPLAY_LEVEL_PARAMETER)
 {
 	float envmap_pdf_solid_angle;
 	float3_t sampled_direction;
@@ -103,7 +107,12 @@ HIPRT_DEVICE void ReSTIR_PT_wavefront_add_learning_to_cluster_envmap_light_candi
 	nee_plus_plus_context.point_on_light = sampled_direction;
 	nee_plus_plus_context.shaded_point	 = closest_hit_info.inter_point;
 
+#if ReSTIR_PT_DeltaReplayShift == KERNEL_OPTION_TRUE
+	// The light sample of the first vertex after the delta bounces of the path is a DI sample (its reconnection vertex is the light)
+	if (ray_payload.bounce == delta_replay_level)
+#else
 	if (ray_payload.bounce == 0)
+#endif // #if ReSTIR_PT_DeltaReplayShift == KERNEL_OPTION_TRUE
 		restir_pt_initial_sample.visible_to_sample_point_alpha_test_random_seed = random_number_generator.m_state.seed;
 
 	bool shadow_ray_occluded =
@@ -129,7 +138,9 @@ HIPRT_DEVICE void ReSTIR_PT_wavefront_add_learning_to_cluster_envmap_light_candi
 			ReSTIR_PT_add_candidate(ray_payload.bounce, sampled_direction, sampled_direction, make_float3(0.0f, 0.0f, 0.0f), -1, envmap_emission,
 									bsdf_throughput, BSDFIncidentLightInfo::NO_INFO, path_unweighted_throughput_up_to_rc_vertex,
 									path_weighted_throughput_after_rc_vertex, weight, restir_pt_initial_reservoir, restir_pt_initial_sample,
-									random_number_generator, x, y);
+									random_number_generator, x,
+									y RESTIR_PT_DELTA_REPLAY_CANDIDATE_ARGUMENTS(delta_replay_level, static_cast<unsigned int>(delta_replay_level),
+																				 ReSTIR_PT_delta_replay_sample_classes(render_data)));
 
 			ColorRGB32F learning_estimator							 = envmap_emission * bsdf_throughput / solid_angle_pdf * light_candidate_mis_weight;
 			learning_to_cluster_training_sample.q_reward			 = learning_estimator.luminance() * cluster_sample.cluster_probability;
@@ -147,7 +158,10 @@ HIPRT_DEVICE void ReSTIR_PT_wavefront_add_learning_to_cluster_envmap_light_candi
 
 /**
  * One light candidate of the vertex, of the technique 'technique'. 'selection_probability' is the probability that the light candidates of the
- * vertex sample that technique: 1 for LEARNING_TO_CLUSTER_LIGHT_CANDIDATE_LIGHTCUT, whose lightcut holds every light
+ * vertex sample that technique: 1 for LEARNING_TO_CLUSTER_LIGHT_CANDIDATE_LIGHTCUT, whose lightcut holds every light.
+ *
+ * With the delta replay shift, 'delta_replay_level' is the number of delta bounces of the path before this vertex, which is also the class of the
+ * candidates of the vertex (RESTIR_PT_DELTA_REPLAY_LEVEL_PARAMETER)
  */
 template <typename MaterialType>
 HIPRT_DEVICE void ReSTIR_PT_wavefront_add_learning_to_cluster_light_candidate(HIPRTRenderData& render_data,
@@ -165,7 +179,7 @@ HIPRT_DEVICE void ReSTIR_PT_wavefront_add_learning_to_cluster_light_candidate(HI
 																			  float selection_probability,
 																			  const LearningToClusterPixelObservationTarget& pixel_observation_target,
 																			  int x,
-																			  int y)
+																			  int y RESTIR_PT_DELTA_REPLAY_LEVEL_PARAMETER)
 {
 	if (!ray_payload.material.can_do_light_sampling())
 		return;
@@ -210,10 +224,10 @@ HIPRT_DEVICE void ReSTIR_PT_wavefront_add_learning_to_cluster_light_candidate(HI
 
 	if (triangle_sample.is_envmap())
 	{
-		ReSTIR_PT_wavefront_add_learning_to_cluster_envmap_light_candidate(render_data, view_direction, ray_payload, path_unweighted_throughput_up_to_rc_vertex,
-																		   path_weighted_throughput_after_rc_vertex, restir_pt_initial_reservoir,
-																		   restir_pt_initial_sample, closest_hit_info, random_number_generator, triangle_sample,
-																		   learning_to_cluster_training_sample, pixel_observation_target, x, y);
+		ReSTIR_PT_wavefront_add_learning_to_cluster_envmap_light_candidate(
+			render_data, view_direction, ray_payload, path_unweighted_throughput_up_to_rc_vertex, path_weighted_throughput_after_rc_vertex,
+			restir_pt_initial_reservoir, restir_pt_initial_sample, closest_hit_info, random_number_generator, triangle_sample,
+			learning_to_cluster_training_sample, pixel_observation_target, x, y RESTIR_PT_DELTA_REPLAY_LEVEL_ARGUMENT);
 
 		return;
 	}
@@ -260,7 +274,12 @@ HIPRT_DEVICE void ReSTIR_PT_wavefront_add_learning_to_cluster_light_candidate(HI
 		nee_plus_plus_context.point_on_light = light_sample.point_on_light;
 		nee_plus_plus_context.shaded_point	 = closest_hit_info.inter_point;
 
+#if ReSTIR_PT_DeltaReplayShift == KERNEL_OPTION_TRUE
+		// The light sample of the first vertex after the delta bounces of the path is a DI sample (its reconnection vertex is the light)
+		if (ray_payload.bounce == delta_replay_level)
+#else
 		if (ray_payload.bounce == 0)
+#endif // #if ReSTIR_PT_DeltaReplayShift == KERNEL_OPTION_TRUE
 			restir_pt_initial_sample.visible_to_sample_point_alpha_test_random_seed = random_number_generator.m_state.seed;
 
 		shadow_ray_occluded = evaluate_shadow_ray_nee_plus_plus(render_data, shadow_ray, distance_to_light, closest_hit_info.primitive_index,
@@ -291,7 +310,9 @@ HIPRT_DEVICE void ReSTIR_PT_wavefront_add_learning_to_cluster_light_candidate(HI
 											triangle_sample.emissive_triangle_global_index, light_sample.emission, bsdf_throughput,
 											BSDFIncidentLightInfo::NO_INFO, path_unweighted_throughput_up_to_rc_vertex,
 											path_weighted_throughput_after_rc_vertex, weight, restir_pt_initial_reservoir, restir_pt_initial_sample,
-											random_number_generator, x, y);
+											random_number_generator, x,
+											y RESTIR_PT_DELTA_REPLAY_CANDIDATE_ARGUMENTS(delta_replay_level, static_cast<unsigned int>(delta_replay_level),
+																						 ReSTIR_PT_delta_replay_sample_classes(render_data)));
 
 					ColorRGB32F learning_estimator				 = light_sample.emission * bsdf_throughput / solid_angle_pdf * light_candidate_mis_weight;
 					learning_to_cluster_training_sample.q_reward = learning_estimator.luminance() * triangle_sample.cluster_probability;
@@ -312,7 +333,9 @@ HIPRT_DEVICE void ReSTIR_PT_wavefront_add_learning_to_cluster_light_candidate(HI
 /**
  * Light candidates of the current vertex.
  *
- * 'bounce' is the bounce of the vertex: a compile-time 0 for the primary hit, see ReSTIR_PT_wavefront_shade_path()
+ * 'bounce' is the bounce of the vertex: a compile-time 0 for the primary hit, see ReSTIR_PT_wavefront_shade_path(). With the delta replay shift,
+ * 'delta_replay_level' is the number of delta bounces of the path before this vertex, which is also the class of the candidates of the vertex
+ * (RESTIR_PT_DELTA_REPLAY_LEVEL_PARAMETER)
  */
 template <typename MaterialType>
 HIPRT_DEVICE void ReSTIR_PT_wavefront_stream_NEE(HIPRTRenderData& render_data,
@@ -327,7 +350,7 @@ HIPRT_DEVICE void ReSTIR_PT_wavefront_stream_NEE(HIPRTRenderData& render_data,
 												 NEEDeferredMISContext& nee_deferred_MIS_context,
 												 Xorshift32Generator& random_number_generator,
 												 int x,
-												 int y)
+												 int y RESTIR_PT_DELTA_REPLAY_LEVEL_PARAMETER)
 {
 	// The lightcut of this shading point is resolved once and used by the light candidate and by the deferred PDF of the next vertex, which are
 	// both evaluated at this same shading point.
@@ -391,10 +414,10 @@ HIPRT_DEVICE void ReSTIR_PT_wavefront_stream_NEE(HIPRTRenderData& render_data,
 		LearningToClusterLightCandidateTechnique technique =
 			learning_to_cluster_light_candidate_technique(envmap_nee_mode, selection, candidate_index, selection_probability);
 
-		ReSTIR_PT_wavefront_add_learning_to_cluster_light_candidate(render_data, view_direction, ray_payload, path_unweighted_throughput_up_to_rc_vertex,
-																	path_weighted_throughput_after_rc_vertex, restir_pt_initial_reservoir,
-																	restir_pt_initial_sample, closest_hit_info, random_number_generator, lightcut_index,
-																	guiding_node_index, technique, selection_probability, pixel_observation_target, x, y);
+		ReSTIR_PT_wavefront_add_learning_to_cluster_light_candidate(
+			render_data, view_direction, ray_payload, path_unweighted_throughput_up_to_rc_vertex, path_weighted_throughput_after_rc_vertex,
+			restir_pt_initial_reservoir, restir_pt_initial_sample, closest_hit_info, random_number_generator, lightcut_index, guiding_node_index, technique,
+			selection_probability, pixel_observation_target, x, y RESTIR_PT_DELTA_REPLAY_LEVEL_ARGUMENT);
 	}
 }
 #endif // #if DirectLightNEEEstimator == LSS_LEARNING_TO_CLUSTER_MIS
@@ -555,6 +578,10 @@ HIPRT_DEVICE void ReSTIR_PT_wavefront_rc_vertex_fill_information(const HIPRTRend
  *
  * Same as ReSTIR_PT_do_deferred_NEE_MIS() with the bounce index of the path and the emission of the vertex found by the BSDF sample given
  * separately: 'bounce' is the bounce of that vertex, one past the bounce of the vertex that sampled the BSDF direction
+ *
+ * With the delta replay shift, 'delta_replay_level' is the number of delta bounces of the path before the vertex found by the BSDF sample
+ * (RESTIR_PT_DELTA_REPLAY_LEVEL_PARAMETER). When the BSDF sample was itself the last of these delta bounces, the candidate ends the delta chain: its class
+ * is the exact one. The class of the other candidates is 'delta_replay_level'
  */
 HIPRT_DEVICE void ReSTIR_PT_wavefront_do_deferred_NEE_MIS(HIPRTRenderData& render_data,
 														  bool intersection_found,
@@ -567,13 +594,22 @@ HIPRT_DEVICE void ReSTIR_PT_wavefront_do_deferred_NEE_MIS(HIPRTRenderData& rende
 														  ReSTIRPTReservoirSample& restir_pt_initial_sample,
 														  HitInfo& light_hit_info,
 														  NEEDeferredMISContext& nee_deferred_MIS_context,
-														  Xorshift32Generator& random_number_generator)
+														  Xorshift32Generator& random_number_generator RESTIR_PT_DELTA_REPLAY_LEVEL_PARAMETER)
 {
 #if DirectLightNEEEstimator == LSS_LEARNING_TO_CLUSTER_MIS
 	int last_bounce = bounce - 1;
 	if (last_bounce == 0 && !render_data.render_settings.enable_direct_lighting)
 		// Deferred NEE MIS for the primary hit but we're not doing direct lighting
 		return;
+
+#if ReSTIR_PT_DeltaReplayShift == KERNEL_OPTION_TRUE
+	// Delta replay shift: the BSDF sample of a vertex before the end of the delta bounces of the path was one of them, its emission ends the delta chain
+	// (exact class, the candidate keeps the reconnection bounces of the reconnection shift). The other candidates are of the class of the path
+	bool delta_chain_end			   = delta_replay_level > last_bounce;
+	int rc_bounce_offset			   = delta_chain_end ? 0 : delta_replay_level;
+	unsigned int delta_replay_class	   = delta_chain_end ? RESTIR_PT_DELTA_REPLAY_CLASS_EXACT : static_cast<unsigned int>(delta_replay_level);
+	unsigned int* delta_replay_classes = ReSTIR_PT_delta_replay_sample_classes(render_data);
+#endif // #if ReSTIR_PT_DeltaReplayShift == KERNEL_OPTION_TRUE
 
 	float bsdf_sample_pdf = nee_deferred_MIS_context.last_bsdf_sample_pdf;
 	if (bsdf_sample_pdf <= 0.0f)
@@ -616,7 +652,8 @@ HIPRT_DEVICE void ReSTIR_PT_wavefront_do_deferred_NEE_MIS(HIPRTRenderData& rende
 
 		ReSTIR_PT_add_candidate(last_bounce, sampled_bsdf_direction, sampled_bsdf_direction, make_float3(0.0f, 0.0f, 0.0f), -1, envmap_emission,
 								bsdf_throughput, incident_light_info, path_unweighted_throughput_up_to_rc_vertex, path_weighted_throughput_after_rc_vertex,
-								weight, restir_pt_initial_reservoir, restir_pt_initial_sample, random_number_generator, -1, -1);
+								weight, restir_pt_initial_reservoir, restir_pt_initial_sample, random_number_generator, -1,
+								-1 RESTIR_PT_DELTA_REPLAY_CANDIDATE_ARGUMENTS(rc_bounce_offset, delta_replay_class, delta_replay_classes));
 
 		return;
 	}
@@ -639,7 +676,7 @@ HIPRT_DEVICE void ReSTIR_PT_wavefront_do_deferred_NEE_MIS(HIPRTRenderData& rende
 	ReSTIR_PT_add_candidate(last_bounce, sampled_bsdf_direction, light_hit_info.inter_point, light_hit_info.geometric_normal, light_hit_info.primitive_index,
 							hit_emission, bsdf_throughput, incident_light_info, path_unweighted_throughput_up_to_rc_vertex,
 							path_weighted_throughput_after_rc_vertex, weight, restir_pt_initial_reservoir, restir_pt_initial_sample, random_number_generator,
-							-1, -1);
+							-1, -1 RESTIR_PT_DELTA_REPLAY_CANDIDATE_ARGUMENTS(rc_bounce_offset, delta_replay_class, delta_replay_classes));
 #endif // #if DirectLightNEEEstimator == LSS_LEARNING_TO_CLUSTER_MIS
 }
 
@@ -826,6 +863,12 @@ HIPRT_DEVICE void ReSTIR_PT_wavefront_shade_path(HIPRTRenderData& render_data,
 	int x = static_cast<int>(pixel_index % render_data.render_settings.render_resolution.x);
 	int y = static_cast<int>(pixel_index / render_data.render_settings.render_resolution.x);
 
+#if ReSTIR_PT_DeltaReplayShift == KERNEL_OPTION_TRUE
+	bool delta_replay = ReSTIR_PT_delta_replay_enabled(render_data);
+	// Number of perfectly smooth reflection bounces of the path before this vertex (DeltaReplay.h): the reconnection bounces of the path are shifted by it
+	int delta_replay_level = 0;
+#endif // #if ReSTIR_PT_DeltaReplayShift == KERNEL_OPTION_TRUE
+
 	if constexpr (initialize_primary_path)
 	{
 		if (path_tree_index == 0)
@@ -895,6 +938,11 @@ HIPRT_DEVICE void ReSTIR_PT_wavefront_shade_path(HIPRTRenderData& render_data,
 
 		wavefront_load_nee_deferred_mis_context(render_data, pixel_index, nee_deferred_MIS_context);
 
+#if ReSTIR_PT_DeltaReplayShift == KERNEL_OPTION_TRUE
+		if (delta_replay)
+			delta_replay_level = static_cast<int>(render_data.render_settings.restir_pt_settings.delta_replay.path_levels[pixel_index]);
+#endif // #if ReSTIR_PT_DeltaReplayShift == KERNEL_OPTION_TRUE
+
 		int material_index = render_data.buffers.material_indices[closest_hit_info.primitive_index];
 
 		bool classification_cache_loaded =
@@ -912,11 +960,17 @@ HIPRT_DEVICE void ReSTIR_PT_wavefront_shade_path(HIPRTRenderData& render_data,
 		ReSTIR_PT_wavefront_do_deferred_NEE_MIS(render_data, true, ray.direction, ray_payload.bounce, ray_payload.material.get_emission(),
 												path_unweighted_throughput_up_to_rc_vertex, path_weighted_throughput_after_rc_vertex,
 												restir_pt_initial_reservoir, restir_pt_initial_sample, closest_hit_info, nee_deferred_MIS_context,
-												random_number_generator);
+												random_number_generator RESTIR_PT_DELTA_REPLAY_LEVEL_ARGUMENT);
 
 		// Hardcoded to bounce 2 for a simple reconnection shift at the first indirect vertex.
 		// The pending factor belongs to bounce - 1, so the first two factors belong to the prefix.
+#if ReSTIR_PT_DeltaReplayShift == KERNEL_OPTION_TRUE
+		// With the delta replay shift, the delta factors of the path's delta bounces also belong to the prefix: the reconnection vertex is that many
+		// bounces further
+		if (ray_payload.bounce > 2 + delta_replay_level)
+#else
 		if (ray_payload.bounce > 2)
+#endif // #if ReSTIR_PT_DeltaReplayShift == KERNEL_OPTION_TRUE
 			path_weighted_throughput_after_rc_vertex *= pending_throughput;
 		else
 			path_unweighted_throughput_up_to_rc_vertex *= pending_throughput;
@@ -926,13 +980,23 @@ HIPRT_DEVICE void ReSTIR_PT_wavefront_shade_path(HIPRTRenderData& render_data,
 	// 'bounce == 1' is a branch region whose join block hipRTC 7.2 can fill with VGPR spill stores emitted before the exec mask restore: the
 	// values of the lanes outside the region are then not saved and are reloaded stale (seen faulting in the full material primary kernel)
 	int bounce = initialize_primary_path ? 0 : ray_payload.bounce;
+#if ReSTIR_PT_DeltaReplayShift == KERNEL_OPTION_TRUE
+	if (!initialize_primary_path && bounce == 1 + delta_replay_level)
+#else
 	if (!initialize_primary_path && bounce == 1)
+#endif // #if ReSTIR_PT_DeltaReplayShift == KERNEL_OPTION_TRUE
 		ReSTIR_PT_wavefront_rc_vertex_fill_information(render_data, ray_payload.material, closest_hit_info, restir_pt_initial_sample);
+
+#if ReSTIR_PT_DeltaReplayShift == KERNEL_OPTION_TRUE
+	// The vertex found by the last delta bounce of the path is the mirror point of the pixel at that level (DeltaReplay.h)
+	if (!initialize_primary_path && delta_replay && delta_replay_level > 0 && bounce == delta_replay_level)
+		ReSTIR_PT_delta_replay_store_own_hit(render_data, pixel_index, delta_replay_level, closest_hit_info);
+#endif // #if ReSTIR_PT_DeltaReplayShift == KERNEL_OPTION_TRUE
 
 #if DirectLightNEEEstimator == LSS_LEARNING_TO_CLUSTER_MIS
 	ReSTIR_PT_wavefront_stream_NEE(render_data, -ray.direction, ray_payload, bounce, path_unweighted_throughput_up_to_rc_vertex,
 								   path_weighted_throughput_after_rc_vertex, restir_pt_initial_reservoir, restir_pt_initial_sample, closest_hit_info,
-								   nee_deferred_MIS_context, random_number_generator, x, y);
+								   nee_deferred_MIS_context, random_number_generator, x, y RESTIR_PT_DELTA_REPLAY_LEVEL_ARGUMENT);
 #endif // #if DirectLightNEEEstimator == LSS_LEARNING_TO_CLUSTER_MIS
 
 	float bsdf_pdf;
@@ -944,18 +1008,38 @@ HIPRT_DEVICE void ReSTIR_PT_wavefront_shade_path(HIPRTRenderData& render_data,
 																		  surface_transport_metadata.dispersion_scale, ray, random_number_generator,
 																		  incident_light_info, bsdf_pdf, nee_deferred_MIS_context, primary_gbuffer_path_index);
 
+#if ReSTIR_PT_DeltaReplayShift == KERNEL_OPTION_TRUE
+	// Number of delta bounces of the path before this vertex: the vertex of the visible point of the sample (its first vertex after the delta bounces)
+	int delta_replay_level_before_bounce = delta_replay_level;
+
+	// A perfectly smooth reflection sample at the first vertex after the delta bounces of the path adds a delta bounce, up to the number of levels
+	if (delta_replay && bounce == delta_replay_level && delta_replay_level < ReSTIR_PT_delta_replay_levels(render_data) && bsdf_pdf > 0.0f &&
+		ReSTIR_PT_delta_replay_smooth_reflection_sampled(ray_payload.material, incident_light_info))
+		delta_replay_level++;
+#endif // #if ReSTIR_PT_DeltaReplayShift == KERNEL_OPTION_TRUE
+
 	// Bad BSDF sample (under the surface), killed by russian roulette, ...: the ray is still traced by a terminal trace for the last deferred
 	// MIS of the path
 	bool terminal_path = pending_throughput == ReSTIR_PT_invalid_throughput;
 	if (!terminal_path)
 	{
 		// This factor goes into the suffix after the reconnection vertex (see the multiplication with the pending factor above)
+#if ReSTIR_PT_DeltaReplayShift == KERNEL_OPTION_TRUE
+		if (bounce >= 2 + delta_replay_level)
+#else
 		if (bounce >= 2)
+#endif // #if ReSTIR_PT_DeltaReplayShift == KERNEL_OPTION_TRUE
 			pending_throughput /= bsdf_pdf;
 
+#if ReSTIR_PT_DeltaReplayShift == KERNEL_OPTION_TRUE
+		if (bounce == delta_replay_level_before_bounce)
+			restir_pt_initial_sample.incident_light_info_at_visible_point = incident_light_info;
+		else if (bounce == 1 + delta_replay_level)
+#else
 		if (bounce == 0)
 			restir_pt_initial_sample.incident_light_info_at_visible_point = incident_light_info;
 		else if (bounce == 1)
+#endif // #if ReSTIR_PT_DeltaReplayShift == KERNEL_OPTION_TRUE
 		{
 			restir_pt_initial_sample.incident_light_info_at_sample_point = incident_light_info;
 			// TODO remove this line
@@ -987,8 +1071,20 @@ HIPRT_DEVICE void ReSTIR_PT_wavefront_shade_path(HIPRTRenderData& render_data,
 	ray_payload.bounce++;
 
 	// The state of the random number generator when the ray of bounce 1 is traced
+#if ReSTIR_PT_DeltaReplayShift == KERNEL_OPTION_TRUE
+	// With the delta replay shift: the ray after the delta bounces of the path, the first segment of the path that a shift reconnects
+	if (bounce == delta_replay_level && !terminal_path)
+#else
 	if (bounce == 0 && !terminal_path)
+#endif // #if ReSTIR_PT_DeltaReplayShift == KERNEL_OPTION_TRUE
 		restir_pt_initial_sample.visible_to_sample_point_alpha_test_random_seed = random_number_generator.m_state.seed;
+
+#if ReSTIR_PT_DeltaReplayShift == KERNEL_OPTION_TRUE
+	// Written by the primary hit, then only when a delta bounce raises it. The class of the selected candidate needs no reset: a pixel with a selected
+	// candidate has its class written this frame, a pixel without has an empty reservoir. The own hits are cleared by the mirror passes once read
+	if (delta_replay && (initialize_primary_path || delta_replay_level != delta_replay_level_before_bounce))
+		render_data.render_settings.restir_pt_settings.delta_replay.path_levels[pixel_index] = static_cast<unsigned int>(delta_replay_level);
+#endif // #if ReSTIR_PT_DeltaReplayShift == KERNEL_OPTION_TRUE
 
 	restir_pt_wavefront_data.path_unweighted_throughputs_up_to_rc_vertex[pixel_index] = path_unweighted_throughput_up_to_rc_vertex;
 	restir_pt_wavefront_data.path_weighted_throughputs_after_rc_vertex[pixel_index]	  = path_weighted_throughput_after_rc_vertex;
@@ -1049,10 +1145,17 @@ HIPRT_DEVICE void ReSTIR_PT_wavefront_complete_path(HIPRTRenderData& render_data
 		hit_emission = current_hit_emission.get_emission();
 	}
 
+#if ReSTIR_PT_DeltaReplayShift == KERNEL_OPTION_TRUE
+	int delta_replay_level = 0;
+	if (ReSTIR_PT_delta_replay_enabled(render_data))
+		delta_replay_level = static_cast<int>(render_data.render_settings.restir_pt_settings.delta_replay.path_levels[pixel_index]);
+#endif // #if ReSTIR_PT_DeltaReplayShift == KERNEL_OPTION_TRUE
+
 	ReSTIR_PT_wavefront_do_deferred_NEE_MIS(render_data, intersection_found, ray.direction, ray_payload.bounce, hit_emission,
 											restir_pt_wavefront_data.path_unweighted_throughputs_up_to_rc_vertex[pixel_index],
 											restir_pt_wavefront_data.path_weighted_throughputs_after_rc_vertex[pixel_index], restir_pt_initial_reservoir,
-											restir_pt_initial_sample, closest_hit_info, nee_deferred_MIS_context, random_number_generator);
+											restir_pt_initial_sample, closest_hit_info, nee_deferred_MIS_context,
+											random_number_generator RESTIR_PT_DELTA_REPLAY_LEVEL_ARGUMENT);
 
 	ReSTIR_PT_wavefront_end_path_tree(render_data, pixel_index, path_tree_index, restir_pt_initial_reservoir, random_number_generator);
 }

@@ -10,6 +10,7 @@
 #include "HIPRT-Orochi/OrochiBuffer.h"
 #include "Renderer/CPUGPUCommonDataStructures/ReSTIR/ReSTIRPTSPMISDataHost.h"
 #include "Renderer/CPUGPUCommonDataStructures/ReSTIR/ReSTIRPTWavefrontDataHost.h"
+#include "Renderer/RenderPasses/ReSTIRPTDeltaReplayBuffers.h"
 #include "Renderer/RenderPasses/RenderPass.h"
 #include "Renderer/RenderPasses/WavefrontRenderPassCommon.h"
 
@@ -41,6 +42,9 @@ struct ReSTIRPTVRAMUsage
 	std::size_t wavefront_path_data								= 0;
 	std::size_t wavefront_primary_material_family_queues_backup = 0;
 
+	// Buffers of the delta replay shift (ReSTIR_PT_DeltaReplayShift), only allocated while the shift can run
+	std::size_t delta_replay_buffers = 0;
+
 	std::size_t get_reservoirs_bytes() const
 	{
 		return initial_candidates_reservoirs + initial_candidates_working_samples + temporal_reservoirs + spatial_reservoirs;
@@ -59,7 +63,7 @@ struct ReSTIRPTVRAMUsage
 
 	std::size_t get_total_bytes() const
 	{
-		return get_reservoirs_bytes() + get_spmis_bytes() + get_wavefront_bytes();
+		return get_reservoirs_bytes() + get_spmis_bytes() + get_wavefront_bytes() + delta_replay_buffers;
 	}
 };
 
@@ -97,6 +101,9 @@ public:
 	static const std::string RESTIR_PT_SPMIS_COMPUTE_CELLS_VARIANCE_KERNEL_ID;
 	static const std::string RESTIR_PT_SPMIS_BUILD_NEIGHBOR_RECORDS_KERNEL_ID;
 	static const std::string RESTIR_PT_SPMIS_BUILD_ALIAS_TABLES_KERNEL_ID;
+	// Kernels of the delta replay shift of the union domain reuse (Device/includes/ReSTIR/PT/DeltaReplay.h)
+	static const std::string RESTIR_PT_DELTA_REPLAY_MIRROR_G_BUFFER_KERNEL_ID;
+	static const std::string RESTIR_PT_DELTA_REPLAY_SPLIT_INPUTS_KERNEL_ID;
 
 	static const std::unordered_map<std::string, std::string> KERNEL_FUNCTION_NAMES;
 	static const std::unordered_map<std::string, std::string> KERNEL_FILES;
@@ -131,6 +138,15 @@ public:
 	void configure_initial_candidates_pass(HIPRTRenderData& render_data);
 	void launch_initial_candidates_pass(HIPRTRenderData& render_data);
 	void launch_spmis_create_reuse_cells_pass(HIPRTRenderData& render_data, GPUKernelCompilerOptions& compiler_options, ReSTIRPTReservoir* input_reservoirs);
+	/**
+	 * The cell build of the SPMIS cells 'spmis_data' (the primary ones, or those of a level of the delta replay shift). 'compute_cell_variance_next_frame'
+	 * forces the cell variance computation of the first frame that uses these cells and is reset once done
+	 */
+	void launch_spmis_create_reuse_cells_pass(HIPRTRenderData& render_data,
+											  GPUKernelCompilerOptions& compiler_options,
+											  ReSTIRPTReservoir* input_reservoirs,
+											  ReSTIRPTSPMISDataHost<OrochiBuffer>& spmis_data,
+											  bool& compute_cell_variance_next_frame);
 	void resize_cdf_luts_buffer(HIPRTRenderData& render_data, unsigned int cell_alive_count);
 	/**
 	 * Number of blocks of 'block_size' threads of the SPMIS cell kernel 'kernel_id' (build CDFs, cells variance, build alias tables): enough to fill the GPU
@@ -173,6 +189,34 @@ public:
 	ReSTIRPTVRAMUsage get_VRAM_usage_breakdown() const;
 
 private:
+	/**
+	 * Delta replay shift of the union domain reuse (Device/includes/ReSTIR/PT/DeltaReplay.h, ReSTIRPTDeltaReplay.cpp).
+	 *
+	 * Its buffers are allocated whenever the kernels are compiled with the shift (ReSTIR_PT_DeltaReplayShift) and the spatial reuse takes the union domain
+	 * path. The shift then runs in every frame
+	 */
+	bool delta_replay_buffers_needed(const HIPRTRenderData& render_data, GPUKernelCompilerOptions& compiler_options) const;
+	bool delta_replay_active(const HIPRTRenderData& render_data, GPUKernelCompilerOptions& compiler_options) const;
+	/**
+	 * Allocates or frees the buffers of the shift, returns true if they were
+	 */
+	bool pre_render_update_delta_replay_buffers(const HIPRTRenderData& render_data, GPUKernelCompilerOptions& compiler_options);
+	void free_delta_replay_buffers();
+	void update_render_data_delta_replay(HIPRTRenderData& render_data);
+	/**
+	 * The render data of the pass of level 'level': its mirror G-buffer, SPMIS cells, input and output reservoirs in place of the primary ones
+	 */
+	HIPRTRenderData get_delta_replay_level_render_data(const HIPRTRenderData& render_data, int level);
+	/**
+	 * Mirror G-buffers of every level, then the lobe-class split of the initial candidates reservoirs. Before the cell build of the primary pass, which
+	 * reads the split input
+	 */
+	void launch_delta_replay_mirror_passes(HIPRTRenderData& render_data);
+	/**
+	 * The union domain reuse (cell build and shadow split kernels) on the mirror G-buffer of every level
+	 */
+	void launch_delta_replay_level_passes(HIPRTRenderData& render_data, GPUKernelCompilerOptions& compiler_options);
+
 	/**
 	 * Name of the kernel of the material family 'family_index' whose name for the KernelMaterialSpecializationAll family is 'kernel_id'
 	 */
@@ -239,6 +283,15 @@ private:
 	// next path trees start from the same primary hits: the queues are kept in these buffers, only allocated with more than one path tree
 	OrochiBuffer<unsigned int> m_primary_material_family_indices_backup;
 	OrochiBuffer<unsigned int> m_primary_material_family_counts_backup;
+
+	// Buffers of the delta replay shift, see delta_replay_buffers_needed(). Allocated for 'm_delta_replay_pixel_count' pixels, 0 when not allocated
+	ReSTIRPTDeltaReplayLevelBuffers m_delta_replay_levels[RESTIR_PT_DELTA_REPLAY_MAX_LEVELS];
+	OrochiBuffer<ColorRGB32F> m_delta_replay_exact_radiance;
+	OrochiBuffer<unsigned int> m_delta_replay_sample_classes;
+	OrochiBuffer<unsigned int> m_delta_replay_path_levels;
+	unsigned int m_delta_replay_pixel_count = 0;
+	// Number of levels whose buffers are allocated: ReSTIRPTDeltaReplaySettings::levels
+	int m_delta_replay_allocated_levels = 0;
 };
 
 #endif // #ifndef RESTIR_PT_RENDER_PASS_H

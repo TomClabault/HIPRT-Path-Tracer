@@ -8,6 +8,7 @@
 
 #include "Device/includes/PathTracing.h"
 #include "Device/includes/ReSTIR/PG/SampleDistribution.h"
+#include "Device/includes/ReSTIR/PT/DeltaReplay.h"
 #include "Device/includes/ReSTIR/PT/SpatialTargetFunctionBSDFApproximation.h"
 
 #define ReSTIR_PT_invalid_throughput ColorRGB32F(-1.0f, -1.0f, -1.0f)
@@ -166,6 +167,10 @@ HIPRT_DEVICE void ReSTIR_PT_rc_vertex_fill_information(const HIPRTRenderData& re
  * 'path_unweighted_throughput_up_to_rc_vertex' is the BSDF * cosine product of the vertices up to the reconnection vertex and
  * 'path_weighted_throughput_after_rc_vertex' the BSDF * cosine / PDF product of the vertices after it. The target function of the candidate is
  * therefore its path contribution divided by the PDF of the bounces after the reconnection vertex. 'weight' does not depend on that division
+ *
+ * Delta replay shift (DeltaReplay.h, RESTIR_PT_DELTA_REPLAY_CANDIDATE_PARAMETERS): 'rc_bounce_offset' is the number of delta bounces of the path before
+ * the vertex of the candidate (its reconnection vertex is then that many vertices further), 'delta_replay_class' the class of the candidate, written to
+ * 'delta_replay_sample_classes' at the pixel of the reservoir when the candidate is selected. nullptr: no class is written (the shift is not used)
  */
 HIPRT_DEVICE void ReSTIR_PT_add_candidate(int bounce,
 										  float3_t incident_light_direction,
@@ -182,8 +187,13 @@ HIPRT_DEVICE void ReSTIR_PT_add_candidate(int bounce,
 										  ReSTIRPTReservoirSample& restir_pt_initial_sample,
 										  Xorshift32Generator& random_number_generator,
 										  int x,
-										  int y)
+										  int y RESTIR_PT_DELTA_REPLAY_CANDIDATE_PARAMETERS)
 {
+#if ReSTIR_PT_DeltaReplayShift == KERNEL_OPTION_TRUE
+	// Bounce of the vertex of the candidate counted from the first vertex after the delta bounces of the path
+	bounce -= rc_bounce_offset;
+#endif // #if ReSTIR_PT_DeltaReplayShift == KERNEL_OPTION_TRUE
+
 	if (bounce == 0)
 		ReSTIR_PT_rc_di_vertex_fill_information(light_point, light_geometric_normal, light_primitive_index, incident_light_info, restir_pt_initial_sample);
 
@@ -204,7 +214,16 @@ HIPRT_DEVICE void ReSTIR_PT_add_candidate(int bounce,
 	restir_pt_initial_sample.target_function =
 		(path_unweighted_throughput_up_to_rc_vertex * path_weighted_throughput_after_rc_vertex * bsdf_throughput * light_emission).luminance();
 
-	restir_pt_initial_reservoir.add_one_candidate(restir_pt_initial_sample, weight, random_number_generator);
+#if ReSTIR_PT_DeltaReplayShift == KERNEL_OPTION_TRUE
+	if (delta_replay_sample_classes != nullptr)
+	{
+		// The same selection as add_one_candidate()
+		if (restir_pt_initial_reservoir.add_one_candidate_and_get_selection(restir_pt_initial_sample, weight, random_number_generator))
+			delta_replay_sample_classes[restir_pt_initial_reservoir.pixel_index] = delta_replay_class;
+	}
+	else
+#endif // #if ReSTIR_PT_DeltaReplayShift == KERNEL_OPTION_TRUE
+		restir_pt_initial_reservoir.add_one_candidate(restir_pt_initial_sample, weight, random_number_generator);
 	restir_pt_initial_reservoir.sanity_check(make_int2(x, y));
 }
 

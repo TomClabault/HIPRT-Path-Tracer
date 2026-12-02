@@ -9,6 +9,7 @@
 #include "Device/includes/BSDFs/BSDFIncidentLightInfo.h"
 #include "Device/includes/RayVolumeState.h"
 
+#include "HostDeviceCommon/KernelOptions/ReSTIRPTOptions.h"
 #include "HostDeviceCommon/Material/MaterialPacked.h"
 #include "HostDeviceCommon/Xorshift.h"
 
@@ -222,6 +223,23 @@ struct ReSTIRPTInitialCandidatesReservoir
 		if (random_number_generator() < weight / weight_sum)
 			get_output_reservoir()->sample = new_sample;
 	}
+
+#if ReSTIR_PT_DeltaReplayShift == KERNEL_OPTION_TRUE
+	/**
+	 * add_one_candidate() that returns whether the candidate was selected: the same random number and the same selection. The delta replay shift
+	 * records the class of the selected candidate
+	 */
+	HIPRT_DEVICE bool add_one_candidate_and_get_selection(const ReSTIRPTReservoirSample& new_sample, float weight, Xorshift32Generator& random_number_generator)
+	{
+		weight_sum += weight;
+
+		bool selected = random_number_generator() < weight / weight_sum;
+		if (selected)
+			get_output_reservoir()->sample = new_sample;
+
+		return selected;
+	}
+#endif // #if ReSTIR_PT_DeltaReplayShift == KERNEL_OPTION_TRUE
 
 	HIPRT_DEVICE void end_with_normalization(float normalization_numerator, float normalization_denominator)
 	{

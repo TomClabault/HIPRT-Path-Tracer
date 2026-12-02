@@ -213,9 +213,9 @@ HIPRT_HOST_DEVICE HIPRT_FORCEINLINE float ReSTIR_PT_evaluate_target_function_at_
 
 	if constexpr (targetFunctionBSDFApproximation)
 	{
-		int decision =
-			ReSTIR_PT_target_function_bsdf_approximation_decision(render_data, sample, surface_packed_shading_normal.get_padding(), surface_shading_point,
-																  surface_shading_normal, incident_light_direction, cosine_term);
+		int decision = ReSTIR_PT_target_function_bsdf_approximation_decision(render_data, sample, surface_packed_shading_normal.get_padding(),
+																			 surface_shading_point, surface_shading_normal, incident_light_direction,
+																			 cosine_term RESTIR_PT_DELTA_REPLAY_PIXEL_INDEX_ARGUMENT(surface_pixel_index));
 		if (decision == RESTIR_PT_TARGET_FUNCTION_BSDF_APPROXIMATION_CHEAP_PATH)
 			approximation_value = ReSTIR_PT_target_function_bsdf_approximation_cheap_path_value(render_data, sample, surface_pixel_index, surface_shading_point,
 																								surface_shading_normal, incident_light_direction, cosine_term);

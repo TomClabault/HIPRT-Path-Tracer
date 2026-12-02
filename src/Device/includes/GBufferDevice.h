@@ -8,6 +8,7 @@
 
 #include "Device/includes/RayVolumeState.h"
 
+#include "HostDeviceCommon/KernelOptions/ReSTIRPTOptions.h"
 #include "HostDeviceCommon/Material/MaterialPacked.h"
 
 /**
@@ -30,8 +31,26 @@ struct GBufferDevice
 {
 	HIPRT_HOST_DEVICE float3_t get_view_direction(float3_t camera_position, int pixel_index) const
 	{
+#if ReSTIR_PT_DeltaReplayShift == KERNEL_OPTION_TRUE
+		return hippt::normalize(get_view_origin(camera_position, pixel_index) - primary_hit_position[pixel_index]);
+#else
 		return hippt::normalize(camera_position - primary_hit_position[pixel_index]);
+#endif // #if ReSTIR_PT_DeltaReplayShift == KERNEL_OPTION_TRUE
 	}
+
+#if ReSTIR_PT_DeltaReplayShift == KERNEL_OPTION_TRUE
+	/**
+	 * Point that the hit of the pixel is seen from: the camera, or for a mirror G-buffer of the delta replay shift of ReSTIR PT the vertex that the mirror
+	 * ray of the pixel starts from
+	 */
+	HIPRT_HOST_DEVICE float3_t get_view_origin(float3_t camera_position, int pixel_index) const
+	{
+		if (view_origins != nullptr)
+			return view_origins[pixel_index];
+
+		return camera_position;
+	}
+#endif // #if ReSTIR_PT_DeltaReplayShift == KERNEL_OPTION_TRUE
 
 	DevicePackedEffectiveMaterial* materials = nullptr;
 
@@ -47,6 +66,10 @@ struct GBufferDevice
 	// (SpatialTargetFunctionBSDFApproximation.h), written by CameraRays, read with one load by the MIS weights. The padding byte of 'shading_normals' holds
 	// the flags of the pixel for that approximation. Only allocated on the GPU while the approximation is used with the principled BSDF, nullptr otherwise
 	ReSTIRPTTargetFunctionBSDFApproximationPixelLobeRecord* target_function_bsdf_approximation_lobe_records = nullptr;
+
+	// Only for the mirror G-buffers of the delta replay shift of ReSTIR PT (ReSTIRPTDeltaReplaySettings): per pixel, the point the hit is seen from.
+	// nullptr for the camera G-buffers: their hits are seen from the camera
+	float3_t* view_origins = nullptr;
 };
 
 #endif // #ifndef GBUFFER_DEVICE_H

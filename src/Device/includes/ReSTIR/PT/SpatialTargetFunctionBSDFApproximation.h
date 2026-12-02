@@ -135,6 +135,17 @@
 // is in the smooth transmissive class. A perfectly smooth lobe has no specular term and never reads its alpha, and its alpha code is 0 otherwise
 #define RESTIR_PT_TARGET_FUNCTION_BSDF_APPROXIMATION_SMOOTH_TRANSMISSIVE_ALPHA_CODE 0xFFu
 
+#if ReSTIR_PT_DeltaReplayShift == KERNEL_OPTION_TRUE
+// Trailing parameter and argument of ReSTIR_PT_target_function_bsdf_approximation_decision() and of the delta peak test it calls: the G-buffer pixel of
+// the shading point, whose view origin is not the camera on a mirror G-buffer of the delta replay shift (GBufferDevice::get_view_origin()). Nothing
+// without the shift
+#define RESTIR_PT_DELTA_REPLAY_PIXEL_INDEX_PARAMETER				   , int pixel_index
+#define RESTIR_PT_DELTA_REPLAY_PIXEL_INDEX_ARGUMENT(pixel_index_value) , pixel_index_value
+#else
+#define RESTIR_PT_DELTA_REPLAY_PIXEL_INDEX_PARAMETER
+#define RESTIR_PT_DELTA_REPLAY_PIXEL_INDEX_ARGUMENT(pixel_index_value)
+#endif // #if ReSTIR_PT_DeltaReplayShift == KERNEL_OPTION_TRUE
+
 // Decisions of ReSTIR_PT_target_function_bsdf_approximation_decision() for a pair (sample, pixel)
 #define RESTIR_PT_TARGET_FUNCTION_BSDF_APPROXIMATION_FALLBACK	0
 #define RESTIR_PT_TARGET_FUNCTION_BSDF_APPROXIMATION_CHEAP_PATH 1
@@ -735,8 +746,13 @@ HIPRT_DEVICE unsigned char ReSTIR_PT_target_function_bsdf_approximation_pixel_fl
 																					const float3_t& shading_normal,
 																					int primitive_index)
 {
+#if ReSTIR_PT_DeltaReplayShift == KERNEL_OPTION_TRUE
+	// The camera, or the view origin of a mirror G-buffer of the delta replay shift
+	float3_t view_direction = hippt::normalize(render_data.g_buffer.get_view_origin(render_data.current_camera.position, pixel_index) - shading_point);
+#else
 	float3_t view_direction = hippt::normalize(render_data.current_camera.position - shading_point);
-	float view_cosine		= hippt::dot(view_direction, shading_normal);
+#endif // #if ReSTIR_PT_DeltaReplayShift == KERNEL_OPTION_TRUE
+	float view_cosine = hippt::dot(view_direction, shading_normal);
 
 	bool smooth_lobe;
 
@@ -839,8 +855,12 @@ HIPRT_DEVICE HIPRT_FORCEINLINE float ReSTIR_PT_target_function_bsdf_approximatio
 																								   const float3_t& incident_light_direction,
 																								   float cosine_term)
 {
+#if ReSTIR_PT_DeltaReplayShift == KERNEL_OPTION_TRUE
+	float3_t view_direction = hippt::normalize(render_data.g_buffer.get_view_origin(render_data.current_camera.position, pixel_index) - shading_point);
+#else
 	float3_t view_direction = hippt::normalize(render_data.current_camera.position - shading_point);
-	float view_cosine		= hippt::dot(shading_normal, view_direction);
+#endif // #if ReSTIR_PT_DeltaReplayShift == KERNEL_OPTION_TRUE
+	float view_cosine = hippt::dot(shading_normal, view_direction);
 
 	ReSTIRPTTargetFunctionBSDFApproximationLobe lobe =
 		ReSTIR_PT_target_function_bsdf_approximation_decode_pixel_lobe(render_data.g_buffer.target_function_bsdf_approximation_lobe_records[pixel_index]);
@@ -885,17 +905,24 @@ HIPRT_DEVICE HIPRT_FORCEINLINE bool ReSTIR_PT_target_function_bsdf_approximation
  * True when a perfectly smooth lobe of the pair can return its delta value: the pixel's lobe (pixel smooth bit, incident light info at the visible point,
  * view direction of the pixel, direction to the reconnection vertex) or the reconnection vertex lobe (sample smooth bit, incident light info at the sample
  * point, direction to the pixel, stored outgoing direction)
+ *
+ * With the delta replay shift, 'pixel_index' is the G-buffer pixel of 'shading_point' (RESTIR_PT_DELTA_REPLAY_PIXEL_INDEX_PARAMETER)
  */
 HIPRT_DEVICE HIPRT_FORCEINLINE bool ReSTIR_PT_target_function_bsdf_approximation_pair_delta_peak_possible(const HIPRTRenderData& render_data,
 																										  const ReSTIRPTReservoirSample& sample,
 																										  unsigned int pixel_flags,
 																										  const float3_t& shading_point,
 																										  const float3_t& shading_normal,
-																										  const float3_t& incident_light_direction)
+																										  const float3_t& incident_light_direction
+																											  RESTIR_PT_DELTA_REPLAY_PIXEL_INDEX_PARAMETER)
 {
 	if ((pixel_flags & RESTIR_PT_TARGET_FUNCTION_BSDF_APPROXIMATION_SMOOTH_LOBE_FLAG) != 0)
 	{
+#if ReSTIR_PT_DeltaReplayShift == KERNEL_OPTION_TRUE
+		float3_t view_direction = hippt::normalize(render_data.g_buffer.get_view_origin(render_data.current_camera.position, pixel_index) - shading_point);
+#else
 		float3_t view_direction = hippt::normalize(render_data.current_camera.position - shading_point);
+#endif // #if ReSTIR_PT_DeltaReplayShift == KERNEL_OPTION_TRUE
 		if (ReSTIR_PT_target_function_bsdf_approximation_delta_peak_possible(sample.incident_light_info_at_visible_point, view_direction, shading_normal,
 																			 incident_light_direction))
 			return true;
@@ -922,6 +949,8 @@ HIPRT_DEVICE HIPRT_FORCEINLINE bool ReSTIR_PT_target_function_bsdf_approximation
  * reconnection vertex BSDF is zero)
  *
  * Forced inline for the reason given above ReSTIR_PT_target_function_bsdf_approximation_pixel_side_value()
+ *
+ * With the delta replay shift, 'pixel_index' is the G-buffer pixel of 'shading_point' (RESTIR_PT_DELTA_REPLAY_PIXEL_INDEX_PARAMETER)
  */
 HIPRT_DEVICE HIPRT_FORCEINLINE int ReSTIR_PT_target_function_bsdf_approximation_decision(const HIPRTRenderData& render_data,
 																						 const ReSTIRPTReservoirSample& sample,
@@ -929,7 +958,7 @@ HIPRT_DEVICE HIPRT_FORCEINLINE int ReSTIR_PT_target_function_bsdf_approximation_
 																						 const float3_t& shading_point,
 																						 const float3_t& shading_normal,
 																						 const float3_t& incident_light_direction,
-																						 float cosine_term)
+																						 float cosine_term RESTIR_PT_DELTA_REPLAY_PIXEL_INDEX_PARAMETER)
 {
 	bool analytic_pixel = (pixel_flags & RESTIR_PT_TARGET_FUNCTION_BSDF_APPROXIMATION_CLASS_FLAG) != 0;
 
@@ -953,8 +982,8 @@ HIPRT_DEVICE HIPRT_FORCEINLINE int ReSTIR_PT_target_function_bsdf_approximation_
 
 #if BSDFKernelModel != BSDF_LAMBERTIAN
 	// A perfectly smooth lobe that can return its delta value for this pair goes to the fallback
-	if (ReSTIR_PT_target_function_bsdf_approximation_pair_delta_peak_possible(render_data, sample, pixel_flags, shading_point, shading_normal,
-																			  incident_light_direction))
+	if (ReSTIR_PT_target_function_bsdf_approximation_pair_delta_peak_possible(
+			render_data, sample, pixel_flags, shading_point, shading_normal, incident_light_direction RESTIR_PT_DELTA_REPLAY_PIXEL_INDEX_ARGUMENT(pixel_index)))
 		return RESTIR_PT_TARGET_FUNCTION_BSDF_APPROXIMATION_FALLBACK;
 #endif // #if BSDFKernelModel != BSDF_LAMBERTIAN
 
@@ -1070,8 +1099,9 @@ HIPRT_DEVICE HIPRT_FORCEINLINE float ReSTIR_PT_target_function_bsdf_approximatio
 
 	float cosine_term = hippt::dot(incident_light_direction, shading_normal);
 
-	int decision = ReSTIR_PT_target_function_bsdf_approximation_decision(render_data, sample, packed_shading_normal.get_padding(), shading_point,
-																		 shading_normal, incident_light_direction, cosine_term);
+	int decision =
+		ReSTIR_PT_target_function_bsdf_approximation_decision(render_data, sample, packed_shading_normal.get_padding(), shading_point, shading_normal,
+															  incident_light_direction, cosine_term RESTIR_PT_DELTA_REPLAY_PIXEL_INDEX_ARGUMENT(pixel_index));
 
 	float own_term_value = 0.0f;
 	if (decision == RESTIR_PT_TARGET_FUNCTION_BSDF_APPROXIMATION_CHEAP_PATH)

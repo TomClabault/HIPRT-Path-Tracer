@@ -40,6 +40,8 @@ const std::string ReSTIRPTRenderPass::RESTIR_PT_SPMIS_BUILD_CDFS_KERNEL_ID			   
 const std::string ReSTIRPTRenderPass::RESTIR_PT_SPMIS_COMPUTE_CELLS_VARIANCE_KERNEL_ID = "ReSTIR PT - SPMIS Compute Per Cell Noise";
 const std::string ReSTIRPTRenderPass::RESTIR_PT_SPMIS_BUILD_NEIGHBOR_RECORDS_KERNEL_ID = "ReSTIR PT - SPMIS Build Neighbor Records";
 const std::string ReSTIRPTRenderPass::RESTIR_PT_SPMIS_BUILD_ALIAS_TABLES_KERNEL_ID	   = "ReSTIR PT - SPMIS Build Alias Tables";
+const std::string ReSTIRPTRenderPass::RESTIR_PT_DELTA_REPLAY_MIRROR_G_BUFFER_KERNEL_ID = "ReSTIR PT - Delta Replay Mirror G-buffer";
+const std::string ReSTIRPTRenderPass::RESTIR_PT_DELTA_REPLAY_SPLIT_INPUTS_KERNEL_ID	   = "ReSTIR PT - Delta Replay Split Inputs";
 
 const std::unordered_map<std::string, std::string> ReSTIRPTRenderPass::KERNEL_FUNCTION_NAMES = {
 	{ RESTIR_PT_TEMPORAL_REUSE_KERNEL_ID, "ReSTIR_PT_TemporalReuse" },
@@ -58,7 +60,9 @@ const std::unordered_map<std::string, std::string> ReSTIRPTRenderPass::KERNEL_FU
 	{ RESTIR_PT_SPMIS_BUILD_CDFS_KERNEL_ID, "ReSTIR_PT_SPMIS_BuildCDFs" },
 	{ RESTIR_PT_SPMIS_COMPUTE_CELLS_VARIANCE_KERNEL_ID, "ReSTIR_PT_SPMIS_ComputeCellsVariance" },
 	{ RESTIR_PT_SPMIS_BUILD_NEIGHBOR_RECORDS_KERNEL_ID, "ReSTIR_PT_SPMIS_BuildNeighborRecords" },
-	{ RESTIR_PT_SPMIS_BUILD_ALIAS_TABLES_KERNEL_ID, "ReSTIR_PT_SPMIS_BuildAliasTables" }
+	{ RESTIR_PT_SPMIS_BUILD_ALIAS_TABLES_KERNEL_ID, "ReSTIR_PT_SPMIS_BuildAliasTables" },
+	{ RESTIR_PT_DELTA_REPLAY_MIRROR_G_BUFFER_KERNEL_ID, "ReSTIR_PT_DeltaReplayMirrorGBuffer" },
+	{ RESTIR_PT_DELTA_REPLAY_SPLIT_INPUTS_KERNEL_ID, "ReSTIR_PT_DeltaReplaySplitInputs" }
 };
 
 const std::unordered_map<std::string, std::string> ReSTIRPTRenderPass::KERNEL_FILES = {
@@ -82,7 +86,9 @@ const std::unordered_map<std::string, std::string> ReSTIRPTRenderPass::KERNEL_FI
 	{ RESTIR_PT_SPMIS_BUILD_CDFS_KERNEL_ID, DEVICE_KERNELS_DIRECTORY "/ReSTIR/SPMIS/BuildCDFs.h" },
 	{ RESTIR_PT_SPMIS_COMPUTE_CELLS_VARIANCE_KERNEL_ID, DEVICE_KERNELS_DIRECTORY "/ReSTIR/SPMIS/ComputeCellsVariance.h" },
 	{ RESTIR_PT_SPMIS_BUILD_NEIGHBOR_RECORDS_KERNEL_ID, DEVICE_KERNELS_DIRECTORY "/ReSTIR/SPMIS/BuildNeighborRecords.h" },
-	{ RESTIR_PT_SPMIS_BUILD_ALIAS_TABLES_KERNEL_ID, DEVICE_KERNELS_DIRECTORY "/ReSTIR/SPMIS/BuildAliasTables.h" }
+	{ RESTIR_PT_SPMIS_BUILD_ALIAS_TABLES_KERNEL_ID, DEVICE_KERNELS_DIRECTORY "/ReSTIR/SPMIS/BuildAliasTables.h" },
+	{ RESTIR_PT_DELTA_REPLAY_MIRROR_G_BUFFER_KERNEL_ID, DEVICE_KERNELS_DIRECTORY "/ReSTIR/PT/DeltaReplayMirrorGBuffer.h" },
+	{ RESTIR_PT_DELTA_REPLAY_SPLIT_INPUTS_KERNEL_ID, DEVICE_KERNELS_DIRECTORY "/ReSTIR/PT/DeltaReplaySplitInputs.h" }
 };
 
 ReSTIRPTRenderPass::ReSTIRPTRenderPass(GPURenderer* renderer, std::shared_ptr<GPUKernelCompilerOptions> options)
@@ -317,6 +323,29 @@ ReSTIRPTRenderPass::ReSTIRPTRenderPass(GPURenderer* renderer, std::shared_ptr<GP
 	m_kernels[ReSTIRPTRenderPass::RESTIR_PT_SPMIS_BUILD_ALIAS_TABLES_KERNEL_ID]->set_kernel_function_name(
 		ReSTIRPTRenderPass::KERNEL_FUNCTION_NAMES.at(ReSTIRPTRenderPass::RESTIR_PT_SPMIS_BUILD_ALIAS_TABLES_KERNEL_ID));
 	m_kernels[ReSTIRPTRenderPass::RESTIR_PT_SPMIS_BUILD_ALIAS_TABLES_KERNEL_ID]->synchronize_options_with(m_compiler_options);
+
+	// Kernels of the delta replay shift. The mirror G-buffer kernel traces one closest-hit ray per pixel, with the shared stack BVH traversal of the
+	// spatial reuse kernels
+	m_kernels[ReSTIRPTRenderPass::RESTIR_PT_DELTA_REPLAY_MIRROR_G_BUFFER_KERNEL_ID] =
+		std::make_shared<GPUKernel>(this->get_name() + "::" + ReSTIRPTRenderPass::RESTIR_PT_DELTA_REPLAY_MIRROR_G_BUFFER_KERNEL_ID);
+	m_kernels[ReSTIRPTRenderPass::RESTIR_PT_DELTA_REPLAY_MIRROR_G_BUFFER_KERNEL_ID]->set_kernel_file_path(
+		ReSTIRPTRenderPass::KERNEL_FILES.at(ReSTIRPTRenderPass::RESTIR_PT_DELTA_REPLAY_MIRROR_G_BUFFER_KERNEL_ID));
+	m_kernels[ReSTIRPTRenderPass::RESTIR_PT_DELTA_REPLAY_MIRROR_G_BUFFER_KERNEL_ID]->set_kernel_function_name(
+		ReSTIRPTRenderPass::KERNEL_FUNCTION_NAMES.at(ReSTIRPTRenderPass::RESTIR_PT_DELTA_REPLAY_MIRROR_G_BUFFER_KERNEL_ID));
+	m_kernels[ReSTIRPTRenderPass::RESTIR_PT_DELTA_REPLAY_MIRROR_G_BUFFER_KERNEL_ID]->synchronize_options_with(m_compiler_options,
+																											  GPURenderer::KERNEL_OPTIONS_NOT_SYNCHRONIZED);
+	m_kernels[ReSTIRPTRenderPass::RESTIR_PT_DELTA_REPLAY_MIRROR_G_BUFFER_KERNEL_ID]->get_kernel_options().set_macro_value(
+		GPUKernelCompilerOptions::USE_SHARED_STACK_BVH_TRAVERSAL, KERNEL_OPTION_TRUE);
+	m_kernels[ReSTIRPTRenderPass::RESTIR_PT_DELTA_REPLAY_MIRROR_G_BUFFER_KERNEL_ID]->get_kernel_options().set_macro_value(
+		GPUKernelCompilerOptions::SHARED_STACK_BVH_TRAVERSAL_SIZE, 8);
+
+	m_kernels[ReSTIRPTRenderPass::RESTIR_PT_DELTA_REPLAY_SPLIT_INPUTS_KERNEL_ID] =
+		std::make_shared<GPUKernel>(this->get_name() + "::" + ReSTIRPTRenderPass::RESTIR_PT_DELTA_REPLAY_SPLIT_INPUTS_KERNEL_ID);
+	m_kernels[ReSTIRPTRenderPass::RESTIR_PT_DELTA_REPLAY_SPLIT_INPUTS_KERNEL_ID]->set_kernel_file_path(
+		ReSTIRPTRenderPass::KERNEL_FILES.at(ReSTIRPTRenderPass::RESTIR_PT_DELTA_REPLAY_SPLIT_INPUTS_KERNEL_ID));
+	m_kernels[ReSTIRPTRenderPass::RESTIR_PT_DELTA_REPLAY_SPLIT_INPUTS_KERNEL_ID]->set_kernel_function_name(
+		ReSTIRPTRenderPass::KERNEL_FUNCTION_NAMES.at(ReSTIRPTRenderPass::RESTIR_PT_DELTA_REPLAY_SPLIT_INPUTS_KERNEL_ID));
+	m_kernels[ReSTIRPTRenderPass::RESTIR_PT_DELTA_REPLAY_SPLIT_INPUTS_KERNEL_ID]->synchronize_options_with(m_compiler_options);
 }
 
 std::string ReSTIRPTRenderPass::get_material_family_kernel_id(const std::string& kernel_id, unsigned int family_index)
@@ -444,6 +473,8 @@ bool ReSTIRPTRenderPass::pre_render_compilation_check(std::shared_ptr<HIPRTOroch
 			m_kernels[ReSTIRPTRenderPass::RESTIR_PT_SPMIS_COMPUTE_CELLS_VARIANCE_KERNEL_ID]->compile(hiprt_orochi_ctx, func_name_sets, use_cache, silent);
 			m_kernels[ReSTIRPTRenderPass::RESTIR_PT_SPMIS_BUILD_NEIGHBOR_RECORDS_KERNEL_ID]->compile(hiprt_orochi_ctx, func_name_sets, use_cache, silent);
 			m_kernels[ReSTIRPTRenderPass::RESTIR_PT_SPMIS_BUILD_ALIAS_TABLES_KERNEL_ID]->compile(hiprt_orochi_ctx, func_name_sets, use_cache, silent);
+			m_kernels[ReSTIRPTRenderPass::RESTIR_PT_DELTA_REPLAY_MIRROR_G_BUFFER_KERNEL_ID]->compile(hiprt_orochi_ctx, func_name_sets, use_cache, silent);
+			m_kernels[ReSTIRPTRenderPass::RESTIR_PT_DELTA_REPLAY_SPLIT_INPUTS_KERNEL_ID]->compile(hiprt_orochi_ctx, func_name_sets, use_cache, silent);
 
 			recompiled = true;
 		}
@@ -506,6 +537,7 @@ bool ReSTIRPTRenderPass::pre_frame_render_update(float delta_time)
 			m_spatial_buffer.resize(render_resolution.x * render_resolution.y);
 
 		render_data_invalidated |= pre_render_update_spmis_buffers(render_data, *m_renderer->get_global_compiler_options());
+		render_data_invalidated |= pre_render_update_delta_replay_buffers(render_data, *m_renderer->get_global_compiler_options());
 		render_data_invalidated |= pre_render_update_wavefront_buffers();
 
 		// Arbitrary setting this one so that we're sure it's pointing to a valid buffer when all the buffers are resized
@@ -538,6 +570,8 @@ bool ReSTIRPTRenderPass::pre_frame_render_update(float delta_time)
 
 		render_data_invalidated |= m_spmis_data.free();
 		render_data_invalidated |= free_spmis_union_domain_shadow_split_buffer();
+		// The buffers of the delta replay shift are not needed when the render pass is not used
+		render_data_invalidated |= pre_render_update_delta_replay_buffers(render_data, *m_renderer->get_global_compiler_options());
 		render_data_invalidated |= free_wavefront_buffers();
 	}
 
@@ -825,6 +859,18 @@ void ReSTIRPTRenderPass::launch_spmis_create_reuse_cells_pass(HIPRTRenderData& r
 															  GPUKernelCompilerOptions& compiler_options,
 															  ReSTIRPTReservoir* input_reservoirs)
 {
+	// The primary cells compute their variance at the first frame of a render only
+	bool compute_cell_variance_next_frame = false;
+
+	launch_spmis_create_reuse_cells_pass(render_data, compiler_options, input_reservoirs, m_spmis_data, compute_cell_variance_next_frame);
+}
+
+void ReSTIRPTRenderPass::launch_spmis_create_reuse_cells_pass(HIPRTRenderData& render_data,
+															  GPUKernelCompilerOptions& compiler_options,
+															  ReSTIRPTReservoir* input_reservoirs,
+															  ReSTIRPTSPMISDataHost<OrochiBuffer>& spmis_data,
+															  bool& compute_cell_variance_next_frame)
+{
 	if (compiler_options.get_macro_value(GPUKernelCompilerOptions::RESTIR_PT_MIS_WEIGHTS_TYPE) != RESTIR_PT_MIS_WEIGHTS_TYPE_STOCHASTIC_PAIRWISE_MIS &&
 		compiler_options.get_macro_value(GPUKernelCompilerOptions::RESTIR_PT_MIS_WEIGHTS_TYPE) != RESTIR_PT_MIS_WEIGHTS_TYPE_STOCHASTIC_PAIRWISE_MIS_DEFENSIVE)
 
@@ -838,16 +884,14 @@ void ReSTIRPTRenderPass::launch_spmis_create_reuse_cells_pass(HIPRTRenderData& r
 	m_kernels[ReSTIRPTRenderPass::RESTIR_PT_SPMIS_RESET_CELLS_DATA_KERNEL_ID]->launch_asynchronous(KernelBlockWidthHeight, 1, num_cells, 1,
 																								   reset_counters_launch_args, m_renderer->get_main_stream());
 
-	unsigned short int* cell_counters =
-		m_spmis_data.m_spmis_data.get_buffer<ReSTIRPTSPMISDataHostBuffers::RESTIR_PT_SPMIS_CELL_COUNTERS>().get_device_pointer();
+	unsigned short int* cell_counters = spmis_data.m_spmis_data.get_buffer<ReSTIRPTSPMISDataHostBuffers::RESTIR_PT_SPMIS_CELL_COUNTERS>().get_device_pointer();
 	unsigned short int* cell_non_zero_reservoir_counters =
-		m_spmis_data.m_spmis_data.get_buffer<ReSTIRPTSPMISDataHostBuffers::RESTIR_PT_SPMIS_CELL_NON_ZERO_RESERVOIR_COUNTERS>().get_device_pointer();
+		spmis_data.m_spmis_data.get_buffer<ReSTIRPTSPMISDataHostBuffers::RESTIR_PT_SPMIS_CELL_NON_ZERO_RESERVOIR_COUNTERS>().get_device_pointer();
 	unsigned int* cell_confidence_sums =
-		m_spmis_data.m_spmis_data.get_buffer<ReSTIRPTSPMISDataHostBuffers::RESTIR_PT_SPMIS_CELL_CONFIDENCE_SUMS>().get_device_pointer();
-	unsigned int* all_pixels_hashes =
-		m_spmis_data.m_spmis_data.get_buffer<ReSTIRPTSPMISDataHostBuffers::RESTIR_PT_SPMIS_ALL_PIXEL_HASHES>().get_device_pointer();
+		spmis_data.m_spmis_data.get_buffer<ReSTIRPTSPMISDataHostBuffers::RESTIR_PT_SPMIS_CELL_CONFIDENCE_SUMS>().get_device_pointer();
+	unsigned int* all_pixels_hashes = spmis_data.m_spmis_data.get_buffer<ReSTIRPTSPMISDataHostBuffers::RESTIR_PT_SPMIS_ALL_PIXEL_HASHES>().get_device_pointer();
 	unsigned int* all_pixels_index_in_cell =
-		m_spmis_data.m_spmis_data.get_buffer<ReSTIRPTSPMISDataHostBuffers::RESTIR_PT_SPMIS_ALL_PIXEL_INDEX_IN_CELL>().get_device_pointer();
+		spmis_data.m_spmis_data.get_buffer<ReSTIRPTSPMISDataHostBuffers::RESTIR_PT_SPMIS_ALL_PIXEL_INDEX_IN_CELL>().get_device_pointer();
 	bool count_important			= true; // We want to count the important pixels first so that they are sorted at the beginning of their cell
 	void* count_cells_launch_args[] = { &all_pixels_hashes,	   &all_pixels_index_in_cell, &cell_counters, &cell_non_zero_reservoir_counters,
 										&cell_confidence_sums, &input_reservoirs,		  &num_cells,	  &count_important };
@@ -860,22 +904,22 @@ void ReSTIRPTRenderPass::launch_spmis_create_reuse_cells_pass(HIPRTRenderData& r
 																							  m_renderer->get_main_stream());
 
 	unsigned int* cell_global_offset_counter =
-		m_spmis_data.m_spmis_data.get_buffer<ReSTIRPTSPMISDataHostBuffers::RESTIR_PT_SPMIS_CELL_GLOBAL_OFFSET_COUNTER>().get_device_pointer();
-	unsigned int* cell_offsets = m_spmis_data.m_spmis_data.get_buffer<ReSTIRPTSPMISDataHostBuffers::RESTIR_PT_SPMIS_CELL_OFFSETS>().get_device_pointer();
+		spmis_data.m_spmis_data.get_buffer<ReSTIRPTSPMISDataHostBuffers::RESTIR_PT_SPMIS_CELL_GLOBAL_OFFSET_COUNTER>().get_device_pointer();
+	unsigned int* cell_offsets			= spmis_data.m_spmis_data.get_buffer<ReSTIRPTSPMISDataHostBuffers::RESTIR_PT_SPMIS_CELL_OFFSETS>().get_device_pointer();
 	void* compute_offsets_launch_args[] = { &cell_counters, &cell_global_offset_counter, &cell_offsets, &num_cells };
 	m_kernels[ReSTIRPTRenderPass::RESTIR_PT_SPMIS_COMPUTE_OFFSETS_KERNEL_ID]->launch_asynchronous(KernelBlockWidthHeight, 1, num_cells, 1,
 																								  compute_offsets_launch_args, m_renderer->get_main_stream());
 
 	unsigned int* pixel_indices_sorted =
-		m_spmis_data.m_spmis_data.get_buffer<ReSTIRPTSPMISDataHostBuffers::RESTIR_PT_SPMIS_PIXEL_INDICES_SORTED>().get_device_pointer();
+		spmis_data.m_spmis_data.get_buffer<ReSTIRPTSPMISDataHostBuffers::RESTIR_PT_SPMIS_PIXEL_INDICES_SORTED>().get_device_pointer();
 	void* sort_launch_args[] = { &all_pixels_hashes, &all_pixels_index_in_cell, &cell_offsets, &pixel_indices_sorted, &num_cells };
 	m_kernels[ReSTIRPTRenderPass::RESTIR_PT_SPMIS_SORT_KERNEL_ID]->launch_asynchronous(KernelBlockWidthHeight, 1, num_cells, 1, sort_launch_args,
 																					   m_renderer->get_main_stream());
 
-	float* cell_cdfs			  = m_spmis_data.m_spmis_data.get_buffer<ReSTIRPTSPMISDataHostBuffers::RESTIR_PT_SPMIS_CELL_CDFS>().get_device_pointer();
-	unsigned int* cell_alive_list = m_spmis_data.m_spmis_data.get_buffer<ReSTIRPTSPMISDataHostBuffers::RESTIR_PT_SPMIS_CELL_ALIVE_LIST>().get_device_pointer();
+	float* cell_cdfs			  = spmis_data.m_spmis_data.get_buffer<ReSTIRPTSPMISDataHostBuffers::RESTIR_PT_SPMIS_CELL_CDFS>().get_device_pointer();
+	unsigned int* cell_alive_list = spmis_data.m_spmis_data.get_buffer<ReSTIRPTSPMISDataHostBuffers::RESTIR_PT_SPMIS_CELL_ALIVE_LIST>().get_device_pointer();
 	unsigned int* cell_alive_count =
-		m_spmis_data.m_spmis_data.get_buffer<ReSTIRPTSPMISDataHostBuffers::RESTIR_PT_SPMIS_CELL_TOTAL_COUNT_COUNTER>().get_device_pointer();
+		spmis_data.m_spmis_data.get_buffer<ReSTIRPTSPMISDataHostBuffers::RESTIR_PT_SPMIS_CELL_TOTAL_COUNT_COUNTER>().get_device_pointer();
 
 	bool union_domain_reuse = render_data.render_settings.restir_pt_settings.do_spmis_union_domain_reuse(
 		compiler_options.get_macro_value(GPUKernelCompilerOptions::RESTIR_PT_MIS_WEIGHTS_TYPE));
@@ -887,16 +931,16 @@ void ReSTIRPTRenderPass::launch_spmis_create_reuse_cells_pass(HIPRTRenderData& r
 		// The LUT buffer is sized for the alive cells: the count is read back on the host, which waits for the kernels above to complete.
 		// The cell kernels below read the count on the GPU, the union domain reuse does not need it on the host
 		unsigned int cell_alive_count_host =
-			m_spmis_data.m_spmis_data.get_buffer<ReSTIRPTSPMISDataHostBuffers::RESTIR_PT_SPMIS_CELL_TOTAL_COUNT_COUNTER>().download_data()[0];
+			spmis_data.m_spmis_data.get_buffer<ReSTIRPTSPMISDataHostBuffers::RESTIR_PT_SPMIS_CELL_TOTAL_COUNT_COUNTER>().download_data()[0];
 
 		resize_cdf_luts_buffer(render_data, cell_alive_count_host);
 	}
 
 	// The LUT buffer is only allocated for the legacy SPMIS spatial reuse
 	unsigned short int* cell_cdf_luts =
-		build_cdf_luts ? m_spmis_data.m_spmis_data.get_buffer<ReSTIRPTSPMISDataHostBuffers::RESTIR_PT_SPMIS_CELL_CDF_LUTS>().get_device_pointer() : nullptr;
+		build_cdf_luts ? spmis_data.m_spmis_data.get_buffer<ReSTIRPTSPMISDataHostBuffers::RESTIR_PT_SPMIS_CELL_CDF_LUTS>().get_device_pointer() : nullptr;
 	unsigned int* cell_cdf_lut_offsets =
-		m_spmis_data.m_spmis_data.get_buffer<ReSTIRPTSPMISDataHostBuffers::RESTIR_PT_SPMIS_CELL_CDF_LUT_OFFSETS>().get_device_pointer();
+		spmis_data.m_spmis_data.get_buffer<ReSTIRPTSPMISDataHostBuffers::RESTIR_PT_SPMIS_CELL_CDF_LUT_OFFSETS>().get_device_pointer();
 	void* build_cdfs_launch_args[] = { &cell_non_zero_reservoir_counters,
 									   &cell_offsets,
 									   &cell_alive_list,
@@ -917,9 +961,11 @@ void ReSTIRPTRenderPass::launch_spmis_create_reuse_cells_pass(HIPRTRenderData& r
 
 	// Variance is only needed for the first frame to seed the cached cell search radius;
 	// subsequent frames reuse the cached cell index and never read cell_variance.
-	if (render_data.render_settings.sample_number == 0)
+	if (render_data.render_settings.sample_number == 0 || compute_cell_variance_next_frame)
 	{
-		float* cell_variance = m_spmis_data.m_spmis_data.get_buffer<ReSTIRPTSPMISDataHostBuffers::RESTIR_PT_SPMIS_CELL_VARIANCE>().get_device_pointer();
+		compute_cell_variance_next_frame = false;
+
+		float* cell_variance = spmis_data.m_spmis_data.get_buffer<ReSTIRPTSPMISDataHostBuffers::RESTIR_PT_SPMIS_CELL_VARIANCE>().get_device_pointer();
 		void* compute_noise_launch_args[] = { &cell_counters,	 &cell_offsets,	 &cell_alive_list,	&pixel_indices_sorted,
 											  &input_reservoirs, &cell_variance, &cell_alive_count, &num_cells };
 
@@ -934,7 +980,7 @@ void ReSTIRPTRenderPass::launch_spmis_create_reuse_cells_pass(HIPRTRenderData& r
 	{
 		// Alias tables of the cells, same distributions as their CDFs built above. Blocks looping over the alive cells
 		float* cell_alias_tables =
-			m_spmis_data.m_spmis_data.get_buffer<ReSTIRPTSPMISDataHostBuffers::RESTIR_PT_SPMIS_UNION_DOMAIN_CELL_ALIAS_TABLES>().get_device_pointer();
+			spmis_data.m_spmis_data.get_buffer<ReSTIRPTSPMISDataHostBuffers::RESTIR_PT_SPMIS_UNION_DOMAIN_CELL_ALIAS_TABLES>().get_device_pointer();
 		void* build_alias_tables_launch_args[]		= { &cell_non_zero_reservoir_counters,
 														&cell_offsets,
 														&cell_alive_list,
@@ -1106,11 +1152,22 @@ void ReSTIRPTRenderPass::launch_spatial_reuse_pass(HIPRTRenderData& render_data,
 			compiler_options.get_macro_value(GPUKernelCompilerOptions::RESTIR_PT_MIS_WEIGHTS_TYPE) ==
 				RESTIR_PT_MIS_WEIGHTS_TYPE_STOCHASTIC_PAIRWISE_MIS_DEFENSIVE)
 		{
+			// Delta replay shift: the mirror G-buffers and the lobe-class split of the input, before the cell build reads the input
+			bool delta_replay = delta_replay_active(render_data, compiler_options);
+			if (delta_replay)
+				launch_delta_replay_mirror_passes(render_data);
+
 			launch_spmis_create_reuse_cells_pass(render_data, compiler_options, render_data.render_settings.restir_pt_settings.spatial_pass.input_reservoirs);
 
 			// The union domain reuse and the legacy single reuse cell path are separate kernels: each one only carries the code of its own path
 			if (use_spmis_union_domain_kernels(render_data, compiler_options))
+			{
 				launch_spmis_union_domain_shadow_split_kernels(render_data);
+
+				// Delta replay shift: the same reuse on the mirror G-buffer of every level, with the delta classes of the samples
+				if (delta_replay)
+					launch_delta_replay_level_passes(render_data, compiler_options);
+			}
 			else
 			{
 				upload_render_data(ReSTIRPTRenderPass::RESTIR_PT_SPATIAL_REUSE_SPMIS_KERNEL_ID, render_data);
@@ -1249,6 +1306,9 @@ void ReSTIRPTRenderPass::update_render_data()
 
 		m_wavefront_common.update_render_data_wavefront_data(render_data, true, *m_compiler_options);
 		render_data.restir_pt_wavefront_data = m_restir_pt_wavefront_data.to_device();
+
+		// After the union domain buffers: the delta replay shift only runs with the union domain reuse
+		update_render_data_delta_replay(render_data);
 	}
 	else
 	{
@@ -1262,6 +1322,9 @@ void ReSTIRPTRenderPass::update_render_data()
 
 		render_data.render_settings.restir_pt_settings.spmis_settings.union_domain.shadow_split_buffers = ReSTIRPTSPMISUnionDomainShadowSplitBuffers();
 
+		// The kernels use the delta replay shift only with this pointer set
+		render_data.render_settings.restir_pt_settings.delta_replay.path_levels = nullptr;
+
 		// The wavefront data is written by the wavefront render pass when this render pass is not used, see WavefrontRenderPass::update_render_data()
 		render_data.restir_pt_wavefront_data = ReSTIRPTWavefrontDataDevice();
 	}
@@ -1270,6 +1333,9 @@ void ReSTIRPTRenderPass::update_render_data()
 void ReSTIRPTRenderPass::reset(bool reset_by_camera_movement)
 {
 	m_spmis_data.reset();
+	// The cells of the passes of the delta replay shift too: their union domain caches hold the cells of the mirror points of the frames before
+	for (ReSTIRPTDeltaReplayLevelBuffers& level_buffers : m_delta_replay_levels)
+		level_buffers.spmis_data.reset();
 
 	HIPRTRenderData& render_data = m_renderer->get_render_data();
 
@@ -1378,6 +1444,12 @@ ReSTIRPTVRAMUsage ReSTIRPTRenderPass::get_VRAM_usage_breakdown() const
 	vram_usage.wavefront_path_data		 = m_restir_pt_wavefront_data.get_byte_size();
 	vram_usage.wavefront_primary_material_family_queues_backup =
 		m_primary_material_family_indices_backup.get_byte_size() + m_primary_material_family_counts_backup.get_byte_size();
+
+	for (const ReSTIRPTDeltaReplayLevelBuffers& level_buffers : m_delta_replay_levels)
+		vram_usage.delta_replay_buffers += level_buffers.get_byte_size();
+
+	vram_usage.delta_replay_buffers +=
+		m_delta_replay_exact_radiance.get_byte_size() + m_delta_replay_sample_classes.get_byte_size() + m_delta_replay_path_levels.get_byte_size();
 
 	return vram_usage;
 }

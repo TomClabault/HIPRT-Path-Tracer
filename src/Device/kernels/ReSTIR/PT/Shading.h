@@ -13,6 +13,7 @@
 #include "Device/includes/LightSampling/NEEEstimators.h"
 #include "Device/includes/PathTracing.h"
 #include "Device/includes/PathTracingDebugViews.h"
+#include "Device/includes/ReSTIR/PT/DeltaReplay.h"
 #include "Device/includes/ReSTIR/PT/Reservoir.h"
 #include "Device/includes/ReSTIR/PT/TargetFunction.h"
 #include "Device/includes/SanityCheck.h"
@@ -155,6 +156,12 @@ GLOBAL_KERNEL_SIGNATURE(void) inline ReSTIR_PT_Shading(HIPRTRenderData render_da
 			camera_outgoing_radiance +=
 				first_hit_throughput * secondary_hit_throughput * resampling_reservoir.sample.rc_vertex_incident_radiance * resampling_reservoir.UCW;
 	}
+
+#if ReSTIR_PT_DeltaReplayShift == KERNEL_OPTION_TRUE
+	// Delta replay shift: the delta classes of the pixel, whose samples the reservoir above does not hold (DeltaReplay.h)
+	if (ReSTIR_PT_delta_replay_enabled(render_data))
+		camera_outgoing_radiance += ReSTIR_PT_delta_replay_shade_pixel(render_data, pixel_index, random_number_generator);
+#endif // #if ReSTIR_PT_DeltaReplayShift == KERNEL_OPTION_TRUE
 
 	render_data.store_updated_random_seed(pixel_index, random_number_generator.m_state.seed);
 

@@ -107,7 +107,23 @@
  */
 #define ReSTIR_PT_DebugViewShadeOnlyInitialCandidatesEnabled KERNEL_OPTION_FALSE
 
+/**
+ * Delta replay shift of the union domain reuse (spatial reuse with the stochastic pairwise MIS weights, without temporal reuse and with a single spatial
+ * reuse pass, see ReSTIRPTSettings::do_spmis_union_domain_reuse()): the paths whose first vertices took a perfectly smooth reflection lobe, which the
+ * reconnection shift keeps at their pixel, are reused by replaying these delta bounces at the receiver (its own mirror direction) and reconnecting at
+ * the first vertex after them. One mirror G-buffer and one more union domain reuse pass per replayed level. See Device/includes/ReSTIR/PT/DeltaReplay.h
+ * and ReSTIRPTDeltaReplaySettings. Every other reuse configuration keeps the reconnection shift whatever this option.
+ *
+ * With KERNEL_OPTION_FALSE, none of the code of the shift is compiled: the kernels are the ones of the reconnection shift
+ *
+ *	- KERNEL_OPTION_TRUE or KERNEL_OPTION_FALSE values are accepted
+ */
+#define ReSTIR_PT_DeltaReplayShift KERNEL_OPTION_FALSE
+
 #endif // #ifndef __KERNELCC__
+
+// Maximum number of perfectly smooth reflection bounces replayed by the delta replay shift (ReSTIRPTDeltaReplaySettings::levels)
+#define RESTIR_PT_DELTA_REPLAY_MAX_LEVELS 2
 
 #define ReSTIR_PT_SPMISHashGridCollisionResolutionMaxSteps 256
 #define ReSTIR_PT_SPMISCDFLUTSize						   1024
