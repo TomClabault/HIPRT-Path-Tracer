@@ -3815,6 +3815,16 @@ void ImGuiSettingsWindow::draw_ReSTIR_PT_SPMIS_settings_panel()
 			"Unbiased, with less variance, for one more path contribution evaluation per candidate in the shading. Applies to the union domain "
 			"reuse and to the passes of the delta replay shift.\n\nChanging this recompiles the kernels.");
 
+		ImGui::BeginDisabled(!use_multi_sample_output);
+
+		if (ImGui::Checkbox("Only with the delta replay shift", &render_settings.restir_pt_settings.multi_sample_output.only_with_delta_replay))
+			m_render_window->set_render_dirty(true);
+		ImGuiRenderer::show_help_marker("The multi-sample output only runs in the frames where the delta replay shift runs (\"Delta Replay Shift\" panel, "
+										"automatic switch included). On scenes without mirror-like surfaces, the evaluations of the candidates mostly "
+										"cost more than they gain.");
+
+		ImGui::EndDisabled();
+
 		ImGui::Dummy(ImVec2(0.0f, 20.0f));
 		ImGui::SeparatorText("Non-canonical sampling");
 		ImGui::BeginDisabled(using_union_domain_reuse);

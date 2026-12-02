@@ -24,9 +24,13 @@ int ReSTIRPTRenderPass::get_multi_sample_output_pass_count(const HIPRTRenderData
 	if (!union_domain_reuse)
 		return 0;
 
+	bool delta_replay = delta_replay_buffers_needed(render_data, compiler_options);
+	if (render_data.render_settings.restir_pt_settings.multi_sample_output.only_with_delta_replay && !delta_replay)
+		return 0;
+
 	// The pass of the reconnection shift, then the pass of every level of the delta replay shift
 	int pass_count = 1;
-	if (delta_replay_buffers_needed(render_data, compiler_options))
+	if (delta_replay)
 		pass_count += hippt::clamp(1, RESTIR_PT_DELTA_REPLAY_MAX_LEVELS, render_data.render_settings.restir_pt_settings.delta_replay.levels);
 
 	return pass_count;
@@ -35,6 +39,10 @@ int ReSTIRPTRenderPass::get_multi_sample_output_pass_count(const HIPRTRenderData
 bool ReSTIRPTRenderPass::multi_sample_output_active(const HIPRTRenderData& render_data, GPUKernelCompilerOptions& compiler_options) const
 {
 	unsigned int pixel_count = static_cast<unsigned int>(render_data.render_settings.render_resolution.x * render_data.render_settings.render_resolution.y);
+
+	// Tied to the delta replay shift: off in the frames where the shift does not run (update_render_data_delta_replay() decided it for this frame)
+	if (render_data.render_settings.restir_pt_settings.multi_sample_output.only_with_delta_replay && !delta_replay_active(render_data, compiler_options))
+		return false;
 
 	// The candidates are written by the union domain kernels of this frame: with the pointers set while these kernels do not run, the shading would read
 	// the candidates of an older frame
