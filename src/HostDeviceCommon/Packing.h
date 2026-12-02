@@ -11,6 +11,18 @@
 #include "HostDeviceCommon/Color.h"
 
 /**
+ * Quantizes a float in [0, 1] to 8 bits, rounded to the nearest of the 256 levels.
+ *
+ * A truncating conversion would store every value up to 1/255 below itself: packed colors and parameters
+ * would be 0.5/255 darker on average (a linear 0.01 would become 0.0078 and anything below 1/255 would become 0)
+ * and even exact SDR values k / 255 could come back as (k - 1) / 255 because of the float rounding of k / 255 * 255
+ */
+HIPRT_DEVICE static unsigned char quantize_float_0_1_to_8_bits(float value)
+{
+	return static_cast<unsigned char>(hippt::clamp(0.0f, 1.0f, value) * 255.0f + 0.5f);
+}
+
+/**
  * Packs 88 bools into a uchar
  */
 struct UChar8BoolsPacked
@@ -78,9 +90,9 @@ struct ColorRGB24bFloat0_1Packed
 		m_packed &= 0xFF000000;
 
 		// Set
-		m_packed |= static_cast<unsigned char>(color.r * 255.0f);
-		m_packed |= static_cast<unsigned char>(color.g * 255.0f) << 8;
-		m_packed |= static_cast<unsigned char>(color.b * 255.0f) << 16;
+		m_packed |= quantize_float_0_1_to_8_bits(color.r);
+		m_packed |= quantize_float_0_1_to_8_bits(color.g) << 8;
+		m_packed |= quantize_float_0_1_to_8_bits(color.b) << 16;
 	}
 
 	HIPRT_DEVICE void set_float(float float_in_0_1)
@@ -89,7 +101,7 @@ struct ColorRGB24bFloat0_1Packed
 		m_packed &= 0x00FFFFFF;
 
 		// Set
-		m_packed |= static_cast<unsigned char>(float_in_0_1 * 255.0f) << 24;
+		m_packed |= quantize_float_0_1_to_8_bits(float_in_0_1) << 24;
 	}
 
 private:
@@ -128,7 +140,7 @@ struct Float4xPacked
 		m_packed &= ~(0xFFu << (index * 8));
 
 		// Set
-		m_packed |= static_cast<unsigned char>(value * 255.0f) << (index * 8);
+		m_packed |= quantize_float_0_1_to_8_bits(value) << (index * 8);
 	}
 
 private:
@@ -176,7 +188,7 @@ struct Float2xUChar2xPacked
 		m_packed &= ~(0xFFu << (index * 8));
 
 		// Set
-		m_packed |= static_cast<unsigned char>(value * 255.0f) << (index * 8);
+		m_packed |= quantize_float_0_1_to_8_bits(value) << (index * 8);
 	}
 
 	/**
