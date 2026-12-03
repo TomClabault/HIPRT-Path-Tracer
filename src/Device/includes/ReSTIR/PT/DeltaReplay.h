@@ -69,13 +69,6 @@
  * the render data (ReSTIRPTDeltaReplaySettings::current_level). Its Jacobians are the reconnection Jacobians at the reconnection vertex x_{k+2}, its
  * MIS weights the generalized balance heuristic over the virtual pixels of the domain, the composition of two shifts is the direct shift.
  *
- * Precision of the mirror points. The packed normals and material of a mirror G-buffer are only used where an approximation keeps the estimator unbiased:
- * the target functions and MIS weights of the passes (any target function with the support of the integrand). Wherever the integrand itself is
- * evaluated at a mirror point (the shading of the levels, the delta factor and mirror direction of the next level), the mirror point gets the full
- * precision normals and the full material of its hit (ReSTIR_PT_delta_replay_get_full_precision_surface()), as the path tracing evaluates a hit: the
- * packed material quantizes its colors to 8 bits (a dark base color is off by up to tens of percent) and the packed normals move a narrow glossy lobe, so a
- * sample shaded with them would be weighted by a UCW computed for another function: the reflections of dark objects in a mirror would come out darker.
- *
  * Samples. The initial candidates record the reconnection vertex of a level-k path at x_{k+2} (the reconnection bounce shifted by k) and the class of
  * the selected candidate (ReSTIRPTDeltaReplaySettings::sample_classes); paths, candidates and resampling are unchanged. Their target function keeps the
  * delta values of the engine (DELTA_DISTRIBUTION_HIGH_VALUE x F per delta bounce): the UCW of the virtual pixel is the stored UCW times

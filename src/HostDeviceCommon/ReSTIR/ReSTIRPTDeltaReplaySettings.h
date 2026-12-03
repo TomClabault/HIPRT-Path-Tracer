@@ -29,11 +29,14 @@ struct ReSTIRPTDeltaReplayOwnHit
 {
 	float3_t position	= { 0.0f, 0.0f, 0.0f };
 	int primitive_index = -1;
-	float2_t texcoords	= { 0.0f, 0.0f };
+
+	float2_t texcoords = { 0.0f, 0.0f };
+
 	Octahedral24BitNormalPadded32b shading_normal;
 	// Facing the ray, as HitInfo::geometric_normal
 	Octahedral24BitNormalPadded32b geometric_normal;
 	// HitInfo::geometry_backfacing
+
 	bool geometry_backfacing = false;
 };
 
@@ -46,7 +49,7 @@ struct ReSTIRPTDeltaReplaySettings
 {
 	// Number of perfectly smooth reflection bounces replayed, in [1, RESTIR_PT_DELTA_REPLAY_MAX_LEVELS]. A second level costs a second mirror G-buffer
 	// pass and a second reuse pass for the paths with two consecutive perfectly smooth reflections
-	int levels = 1;
+	int levels = 2;
 	// Pixels whose delta factor (product up to the level) has a luminance below this value keep the delta samples of the level at their pixel: their
 	// mirror point is in no reuse domain (not hashed), the pass of the level outputs their own sample. Any value keeps the estimator unbiased (a per-pixel
 	// switch between reuse and no reuse), it trades the cost of the passes of the levels against their gain where the delta part of the pixel is small

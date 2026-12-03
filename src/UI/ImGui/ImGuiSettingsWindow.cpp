@@ -2135,7 +2135,7 @@ void ImGuiSettingsWindow::draw_ReSTIR_PG_settings_panel()
 	ReSTIRPGSettings& restir_pg_settings							= render_settings.restir_pg_settings;
 	std::shared_ptr<GPUKernelCompilerOptions> global_kernel_options = m_renderer->get_global_compiler_options();
 	std::shared_ptr<ReSTIRPGRenderPass> restir_pg_render_pass		= std::dynamic_pointer_cast<ReSTIRPGRenderPass>(
-		  m_renderer->get_render_graphs()[GPURendererThread::RENDER_GRAPH_FULL_NAME].get_render_pass(ReSTIRPGRenderPass::RESTIR_PG_RENDER_PASS_NAME));
+		m_renderer->get_render_graphs()[GPURendererThread::RENDER_GRAPH_FULL_NAME].get_render_pass(ReSTIRPGRenderPass::RESTIR_PG_RENDER_PASS_NAME));
 
 	if (ImGui::CollapsingHeader("ReSTIR PG"))
 	{
@@ -3533,8 +3533,6 @@ void ImGuiSettingsWindow::draw_ReSTIR_PT_spatial_reuse_panel()
 					m_render_window->set_render_dirty(true);
 				ImGuiRenderer::show_help_marker("Automatically determines the spatial reuse radius to use based on the render resolution.");
 				ImGui::EndDisabled();
-
-				ImGui::Dummy(ImVec2(0.0f, 20.0f));
 			}
 		}
 
@@ -3798,33 +3796,6 @@ void ImGuiSettingsWindow::draw_ReSTIR_PT_SPMIS_settings_panel()
 										"Larger domains draw that many stratified candidates in total, split over the neighbors.");
 		ImGui::EndDisabled();
 
-		std::shared_ptr<GPUKernelCompilerOptions> global_kernel_options = m_renderer->get_global_compiler_options();
-
-		bool use_multi_sample_output = global_kernel_options->get_macro_value(GPUKernelCompilerOptions::RESTIR_PT_MULTI_SAMPLE_OUTPUT);
-		if (ImGui::Checkbox("Multi-sample output", &use_multi_sample_output))
-		{
-			global_kernel_options->set_macro_value(GPUKernelCompilerOptions::RESTIR_PT_MULTI_SAMPLE_OUTPUT,
-												   use_multi_sample_output ? KERNEL_OPTION_TRUE : KERNEL_OPTION_FALSE);
-			m_renderer->recompile_kernels();
-
-			m_render_window->set_render_dirty(true);
-		}
-		ImGuiRenderer::show_help_marker(
-			"The shading evaluates every candidate of the final resampling of the pixel (the samples of the chosen neighbors and the pixel's own "
-			"sample), each weighted by its resampling weight over its target function, instead of the one sample that the resampling selects. "
-			"Unbiased, with less variance, for one more path contribution evaluation per candidate in the shading. Applies to the union domain "
-			"reuse and to the passes of the delta replay shift.\n\nChanging this recompiles the kernels.");
-
-		ImGui::BeginDisabled(!use_multi_sample_output);
-
-		if (ImGui::Checkbox("Only with the delta replay shift", &render_settings.restir_pt_settings.multi_sample_output.only_with_delta_replay))
-			m_render_window->set_render_dirty(true);
-		ImGuiRenderer::show_help_marker("The multi-sample output only runs in the frames where the delta replay shift runs (\"Delta Replay Shift\" panel, "
-										"automatic switch included). On scenes without mirror-like surfaces, the evaluations of the candidates mostly "
-										"cost more than they gain.");
-
-		ImGui::EndDisabled();
-
 		ImGui::Dummy(ImVec2(0.0f, 20.0f));
 		ImGui::SeparatorText("Non-canonical sampling");
 		ImGui::BeginDisabled(using_union_domain_reuse);
@@ -3881,6 +3852,36 @@ void ImGuiSettingsWindow::draw_ReSTIR_PT_SPMIS_settings_panel()
 		if (ImGui::SliderFloat("Normal jitter strength", &spmis_settings.hash_normal_jitter_strength, 0.0f, 0.5f))
 			m_render_window->set_render_dirty(true);
 
+		ImGui::Dummy(ImVec2(0.0f, 20.0f));
+		ImGui::SeparatorText("Multiple-shading");
+
+		std::shared_ptr<GPUKernelCompilerOptions> global_kernel_options = m_renderer->get_global_compiler_options();
+
+		bool use_multi_sample_output = global_kernel_options->get_macro_value(GPUKernelCompilerOptions::RESTIR_PT_MULTI_SAMPLE_OUTPUT);
+		if (ImGui::Checkbox("Multi-sample output", &use_multi_sample_output))
+		{
+			global_kernel_options->set_macro_value(GPUKernelCompilerOptions::RESTIR_PT_MULTI_SAMPLE_OUTPUT,
+												   use_multi_sample_output ? KERNEL_OPTION_TRUE : KERNEL_OPTION_FALSE);
+			m_renderer->recompile_kernels();
+
+			m_render_window->set_render_dirty(true);
+		}
+		ImGuiRenderer::show_help_marker(
+			"The shading evaluates every candidate of the final resampling of the pixel (the samples of the chosen neighbors and the pixel's own "
+			"sample), each weighted by its resampling weight over its target function, instead of the one sample that the resampling selects. "
+			"Unbiased, with less variance, for one more path contribution evaluation per candidate in the shading. Applies to the union domain "
+			"reuse and to the passes of the delta replay shift.\n\nChanging this recompiles the kernels.");
+
+		ImGui::BeginDisabled(!use_multi_sample_output);
+
+		if (ImGui::Checkbox("Only with the delta replay shift", &render_settings.restir_pt_settings.multi_sample_output.only_with_delta_replay))
+			m_render_window->set_render_dirty(true);
+		ImGuiRenderer::show_help_marker("The multi-sample output only runs in the frames where the delta replay shift runs (\"Delta Replay Shift\" panel, "
+										"automatic switch included). On scenes without mirror-like surfaces, the evaluations of the candidates mostly "
+										"cost more than they gain.");
+
+		ImGui::EndDisabled();
+
 		ImGui::TreePop();
 		ImGui::Dummy(ImVec2(0.0f, 20.0f));
 	}
@@ -3922,6 +3923,8 @@ void ImGuiSettingsWindow::draw_ReSTIR_PT_delta_replay_panel()
 							   "spatial reuse pass.");
 
 		ImGui::BeginDisabled(!use_delta_replay_shift || !delta_replay_used);
+
+		ImGui::Dummy(ImVec2(0.0f, 20.0f));
 
 		ReSTIRPTDeltaReplaySettings& delta_replay_settings = restir_pt_settings.delta_replay;
 
@@ -4576,7 +4579,7 @@ void ImGuiSettingsWindow::draw_post_process_panel()
 
 	std::shared_ptr<GPUKernelCompilerOptions> global_kernel_options = m_renderer->get_global_compiler_options();
 	std::shared_ptr<GMoNRenderPass> gmon_render_pass				= std::dynamic_pointer_cast<GMoNRenderPass>(
-		   m_renderer->get_render_graphs()[GPURendererThread::RENDER_GRAPH_FULL_NAME].get_render_pass(GMoNRenderPass::GMON_RENDER_PASS_NAME));
+		m_renderer->get_render_graphs()[GPURendererThread::RENDER_GRAPH_FULL_NAME].get_render_pass(GMoNRenderPass::GMON_RENDER_PASS_NAME));
 	GMoNGPUData& gmon_data = gmon_render_pass->get_gmon_data();
 
 	if (!render_data.render_settings.accumulate)
