@@ -316,6 +316,10 @@ HIPRT_DEVICE ColorRGB32F path_tracing_miss_gather_envmap(HIPRTRenderData& render
 														 uint32_t pixel_index,
 														 ColorRGB32F* out_raw_envmap_emission = nullptr)
 {
+	if (bounce == 1 && !render_data.render_settings.enable_direct_lighting)
+		// The ray that missed was sampled at the primary hit: the sky it reaches is direct lighting of the primary hit
+		return ColorRGB32F(0.0f);
+
 	ColorRGB32F skysphere_color;
 	if (render_data.world_settings.ambient_light_type == AmbientLightType::UNIFORM || render_data.bsdfs_data.white_furnace_mode)
 		skysphere_color = render_data.world_settings.uniform_light_color;

@@ -1129,7 +1129,10 @@ template <typename PreviousBSDFMaterialType, NEEShadowMode shadow_mode = NEE_SHA
 #if !DirectLightNEEEstimatorHasBSDFSampling
 	return ColorRGB32F(0.0f);
 #else
-	if (ray_payload.bounce == 0 && !render_data.render_settings.enable_direct_lighting)
+	// 'bounce' is the index of the vertex found by the BSDF ray: that ray was sampled at the previous vertex, whose direct lighting is
+	// completed here
+	int last_bounce = ray_payload.bounce - 1;
+	if (last_bounce == 0 && !render_data.render_settings.enable_direct_lighting)
 		// Deferred NEE MIS for the primary hit but we're not doing direct lighting
 		return ColorRGB32F(0.0f);
 #if DirectLightNEEEstimator != LSS_RIS_BSDF_AND_LIGHT
