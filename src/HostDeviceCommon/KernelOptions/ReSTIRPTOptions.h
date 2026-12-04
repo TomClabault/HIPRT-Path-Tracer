@@ -133,10 +133,37 @@
  */
 #define ReSTIR_PT_MultiSampleOutput KERNEL_OPTION_FALSE
 
+/**
+ * Glossy replay shift of the union domain reuse (see ReSTIR_PT_DeltaReplayShift for the conditions of the union domain reuse): at the pixels whose primary
+ * hit has a glossy specular lobe (specular diffuse material family, roughness below ReSTIRPTGlossyReplaySettings::roughness_threshold), the paths that
+ * took that lobe, which the reconnection shift almost never moves to another pixel, are reused by replaying the BSDF sample of the primary hit at the
+ * receiver (the same random numbers through the receiver's BSDF), tracing the replayed ray and reconnecting at the vertex after it. See
+ * Device/includes/ReSTIR/PT/GlossyReplay.h and ReSTIRPTGlossyReplaySettings. Composes with the delta replay shift and the multi-sample output. Only runs
+ * with one initial path tree per pixel and the material family routing of the wavefront initial candidates.
+ *
+ * With KERNEL_OPTION_FALSE, none of the code of the shift is compiled and its kernels are not compiled
+ *
+ *	- KERNEL_OPTION_TRUE or KERNEL_OPTION_FALSE values are accepted
+ */
+#define ReSTIR_PT_GlossyReplayShift KERNEL_OPTION_FALSE
+
 #endif // #ifndef __KERNELCC__
 
 // Maximum number of perfectly smooth reflection bounces replayed by the delta replay shift (ReSTIRPTDeltaReplaySettings::levels)
 #define RESTIR_PT_DELTA_REPLAY_MAX_LEVELS 2
+
+// Maximum numbers of neighbor slots and of canonical probes of the glossy replay shift (ReSTIRPTGlossyReplaySettings)
+#define RESTIR_PT_GLOSSY_REPLAY_MAX_SLOTS  4
+#define RESTIR_PT_GLOSSY_REPLAY_MAX_PROBES 8
+// Work items of a receiver of the glossy replay shift: a center evaluation and a companion per slot, then the canonical probes
+#define RESTIR_PT_GLOSSY_REPLAY_MAX_ITEMS (2 * RESTIR_PT_GLOSSY_REPLAY_MAX_SLOTS + RESTIR_PT_GLOSSY_REPLAY_MAX_PROBES)
+// Maximum number of proposals of the neighbor selection of the glossy replay shift
+#define RESTIR_PT_GLOSSY_REPLAY_MAX_PROPOSALS 16
+// Tiles of the reuse domains of the glossy replay shift: square tiles of that many pixels, at most that many tiles around the tile of a receiver
+#define RESTIR_PT_GLOSSY_REPLAY_TILE_SIZE		 16
+#define RESTIR_PT_GLOSSY_REPLAY_TILE_PIXELS		 (RESTIR_PT_GLOSSY_REPLAY_TILE_SIZE * RESTIR_PT_GLOSSY_REPLAY_TILE_SIZE)
+#define RESTIR_PT_GLOSSY_REPLAY_MAX_TILE_RADIUS	 2
+#define RESTIR_PT_GLOSSY_REPLAY_MAX_DOMAIN_TILES ((2 * RESTIR_PT_GLOSSY_REPLAY_MAX_TILE_RADIUS + 1) * (2 * RESTIR_PT_GLOSSY_REPLAY_MAX_TILE_RADIUS + 1))
 
 #define ReSTIR_PT_SPMISHashGridCollisionResolutionMaxSteps 256
 #define ReSTIR_PT_SPMISCDFLUTSize						   1024
