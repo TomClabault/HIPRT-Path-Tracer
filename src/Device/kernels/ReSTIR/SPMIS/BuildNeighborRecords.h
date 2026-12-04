@@ -97,6 +97,15 @@ GLOBAL_KERNEL_SIGNATURE(void) inline ReSTIR_PT_SPMIS_BuildNeighborRecords(HIPRTR
 			ColorRGB32F rc_vertex_throughput = bsdf_dispatcher_eval(render_data, rc_vertex_context, bsdf_pdf, random_number_generator) *
 											   hippt::abs(hippt::dot(reservoir.sample.rc_vertex_incident_light_direction, rc_vertex_shading_normal));
 			outgoing_radiance_luminance = (rc_vertex_throughput * reservoir.sample.rc_vertex_incident_radiance).luminance();
+
+			// A perfectly smooth lobe at the reconnection vertex is evaluated above in the sample's own configuration, where it takes the engine's
+			// delta value, but it is zero toward the shading point of any other pixel: the sample has no shifted contribution anywhere. Its selection
+			// target is zero so that the neighbor selection does not spend its picks on it, which would leave the center pixel with only its own sample
+			bool smooth_reflection_sampled = is_perfectly_smooth_reflection_sampled(rc_vertex_material, incident_light_info_at_sample_point);
+			bool smooth_refraction_sampled = incident_light_info_at_sample_point == BSDFIncidentLightInfo::LIGHT_DIRECTION_SAMPLED_FROM_GLASS_REFRACT_LOBE &&
+											 MaterialUtils::is_perfectly_smooth(rc_vertex_material.roughness);
+			if (smooth_reflection_sampled || smooth_refraction_sampled)
+				outgoing_radiance_luminance = 0.0f;
 		}
 	}
 

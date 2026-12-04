@@ -608,6 +608,47 @@ HIPRT_DEVICE static void load_effective_material(const HIPRTRenderData& render_d
 }
 
 /**
+ * True when the BSDF sample of 'material' with the lobe 'incident_light_info' took a perfectly smooth reflection lobe: a delta lobe, zero for any
+ * direction other than its mirror direction. The delta replay shift replays these bounces at its receivers, and the neighbor records of the union
+ * domain reuse exclude the samples whose reconnection vertex took one. Retro reflection and glass refraction are not mirror reflections: false for them
+ */
+template <typename MaterialType>
+HIPRT_DEVICE HIPRT_INLINE bool is_perfectly_smooth_reflection_sampled(const MaterialType& material, BSDFIncidentLightInfo incident_light_info)
+{
+	if constexpr (hippt::is_same_v<MaterialType, DeviceUnpackedPrincipledFullMaterial>)
+	{
+		if (incident_light_info == BSDFIncidentLightInfo::LIGHT_DIRECTION_SAMPLED_FROM_COAT_LOBE)
+			return MaterialUtils::is_perfectly_smooth(material.coat_roughness);
+
+		if (incident_light_info == BSDFIncidentLightInfo::LIGHT_DIRECTION_SAMPLED_FROM_SECOND_METAL_LOBE)
+			return MaterialUtils::is_perfectly_smooth(material.second_roughness);
+
+		if (incident_light_info == BSDFIncidentLightInfo::LIGHT_DIRECTION_SAMPLED_FROM_FIRST_METAL_LOBE ||
+			incident_light_info == BSDFIncidentLightInfo::LIGHT_DIRECTION_SAMPLED_FROM_SPECULAR_LOBE ||
+			incident_light_info == BSDFIncidentLightInfo::LIGHT_DIRECTION_SAMPLED_FROM_GLASS_REFLECT_LOBE)
+			return MaterialUtils::is_perfectly_smooth(material.roughness);
+
+		return false;
+	}
+	else if constexpr (hippt::is_same_v<MaterialType, DevicePrincipledGlassMaterial>)
+		return incident_light_info == BSDFIncidentLightInfo::LIGHT_DIRECTION_SAMPLED_FROM_GLASS_REFLECT_LOBE &&
+			   MaterialUtils::is_perfectly_smooth(material.roughness);
+	else if constexpr (hippt::is_same_v<MaterialType, DevicePrincipledSingleMetallicMaterial>)
+		return incident_light_info == BSDFIncidentLightInfo::LIGHT_DIRECTION_SAMPLED_FROM_FIRST_METAL_LOBE &&
+			   MaterialUtils::is_perfectly_smooth(material.roughness);
+	else if constexpr (hippt::is_same_v<MaterialType, DevicePrincipledSpecularDiffuseMaterial>)
+		return incident_light_info == BSDFIncidentLightInfo::LIGHT_DIRECTION_SAMPLED_FROM_SPECULAR_LOBE &&
+			   MaterialUtils::is_perfectly_smooth(material.roughness);
+	else
+	{
+		(void)material;
+		(void)incident_light_info;
+
+		return false;
+	}
+}
+
+/**
  * Light proposal inputs given by the parameters of the packed material, without texture reads
  */
 HIPRT_DEVICE static LightProposalInputs load_packed_light_proposal_inputs(const DevicePackedEffectiveMaterial& packed_material, float base_color_luminance)

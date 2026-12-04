@@ -104,46 +104,6 @@ HIPRT_DEVICE HIPRT_INLINE unsigned int* ReSTIR_PT_delta_replay_sample_classes(co
 }
 
 /**
- * True when the BSDF sample of 'material' with the lobe 'incident_light_info' took a perfectly smooth reflection lobe: the delta bounces that the shift
- * replays. Retro reflection and glass refraction are not mirror reflections: their paths stay in the continuous class
- */
-template <typename MaterialType>
-HIPRT_DEVICE HIPRT_INLINE bool ReSTIR_PT_delta_replay_smooth_reflection_sampled(const MaterialType& material, BSDFIncidentLightInfo incident_light_info)
-{
-	if constexpr (hippt::is_same_v<MaterialType, DeviceUnpackedPrincipledFullMaterial>)
-	{
-		if (incident_light_info == BSDFIncidentLightInfo::LIGHT_DIRECTION_SAMPLED_FROM_COAT_LOBE)
-			return MaterialUtils::is_perfectly_smooth(material.coat_roughness);
-
-		if (incident_light_info == BSDFIncidentLightInfo::LIGHT_DIRECTION_SAMPLED_FROM_SECOND_METAL_LOBE)
-			return MaterialUtils::is_perfectly_smooth(material.second_roughness);
-
-		if (incident_light_info == BSDFIncidentLightInfo::LIGHT_DIRECTION_SAMPLED_FROM_FIRST_METAL_LOBE ||
-			incident_light_info == BSDFIncidentLightInfo::LIGHT_DIRECTION_SAMPLED_FROM_SPECULAR_LOBE ||
-			incident_light_info == BSDFIncidentLightInfo::LIGHT_DIRECTION_SAMPLED_FROM_GLASS_REFLECT_LOBE)
-			return MaterialUtils::is_perfectly_smooth(material.roughness);
-
-		return false;
-	}
-	else if constexpr (hippt::is_same_v<MaterialType, DevicePrincipledGlassMaterial>)
-		return incident_light_info == BSDFIncidentLightInfo::LIGHT_DIRECTION_SAMPLED_FROM_GLASS_REFLECT_LOBE &&
-			   MaterialUtils::is_perfectly_smooth(material.roughness);
-	else if constexpr (hippt::is_same_v<MaterialType, DevicePrincipledSingleMetallicMaterial>)
-		return incident_light_info == BSDFIncidentLightInfo::LIGHT_DIRECTION_SAMPLED_FROM_FIRST_METAL_LOBE &&
-			   MaterialUtils::is_perfectly_smooth(material.roughness);
-	else if constexpr (hippt::is_same_v<MaterialType, DevicePrincipledSpecularDiffuseMaterial>)
-		return incident_light_info == BSDFIncidentLightInfo::LIGHT_DIRECTION_SAMPLED_FROM_SPECULAR_LOBE &&
-			   MaterialUtils::is_perfectly_smooth(material.roughness);
-	else
-	{
-		(void)material;
-		(void)incident_light_info;
-
-		return false;
-	}
-}
-
-/**
  * The lobe label with which the BSDF of 'material' evaluates all its perfectly smooth reflection lobes along their mirror direction (any label of a
  * perfectly smooth lobe triggers the delta value of every perfectly smooth lobe of the material,
  * DeviceUnpackedPrincipledFullMaterial::is_specular_delta_reflection_sampled()). NO_INFO when the material has none: no delta class at this pixel

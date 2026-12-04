@@ -1014,7 +1014,7 @@ HIPRT_DEVICE void ReSTIR_PT_wavefront_shade_path(HIPRTRenderData& render_data,
 
 	// A perfectly smooth reflection sample at the first vertex after the delta bounces of the path adds a delta bounce, up to the number of levels
 	if (delta_replay && bounce == delta_replay_level && delta_replay_level < ReSTIR_PT_delta_replay_levels(render_data) && bsdf_pdf > 0.0f &&
-		ReSTIR_PT_delta_replay_smooth_reflection_sampled(ray_payload.material, incident_light_info))
+		is_perfectly_smooth_reflection_sampled(ray_payload.material, incident_light_info))
 		delta_replay_level++;
 #endif // #if ReSTIR_PT_DeltaReplayShift == KERNEL_OPTION_TRUE
 
