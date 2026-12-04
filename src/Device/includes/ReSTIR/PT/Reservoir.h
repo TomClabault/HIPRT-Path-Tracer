@@ -224,7 +224,7 @@ struct ReSTIRPTInitialCandidatesReservoir
 			get_output_reservoir()->sample = new_sample;
 	}
 
-#if ReSTIR_PT_DeltaReplayShift == KERNEL_OPTION_TRUE
+#if RESTIR_PT_DELTA_REPLAY_CODE
 	/**
 	 * add_one_candidate() that returns whether the candidate was selected: the same random number and the same selection. The delta replay shift
 	 * records the class of the selected candidate
@@ -239,7 +239,7 @@ struct ReSTIRPTInitialCandidatesReservoir
 
 		return selected;
 	}
-#endif // #if ReSTIR_PT_DeltaReplayShift == KERNEL_OPTION_TRUE
+#endif // #if RESTIR_PT_DELTA_REPLAY_CODE
 
 	HIPRT_DEVICE void end_with_normalization(float normalization_numerator, float normalization_denominator)
 	{

@@ -189,10 +189,10 @@ HIPRT_DEVICE void ReSTIR_PT_add_candidate(int bounce,
 										  int x,
 										  int y RESTIR_PT_DELTA_REPLAY_CANDIDATE_PARAMETERS)
 {
-#if ReSTIR_PT_DeltaReplayShift == KERNEL_OPTION_TRUE
+#if RESTIR_PT_DELTA_REPLAY_CODE
 	// Bounce of the vertex of the candidate counted from the first vertex after the delta bounces of the path
 	bounce -= rc_bounce_offset;
-#endif // #if ReSTIR_PT_DeltaReplayShift == KERNEL_OPTION_TRUE
+#endif // #if RESTIR_PT_DELTA_REPLAY_CODE
 
 	if (bounce == 0)
 		ReSTIR_PT_rc_di_vertex_fill_information(light_point, light_geometric_normal, light_primitive_index, incident_light_info, restir_pt_initial_sample);
@@ -214,7 +214,7 @@ HIPRT_DEVICE void ReSTIR_PT_add_candidate(int bounce,
 	restir_pt_initial_sample.target_function =
 		(path_unweighted_throughput_up_to_rc_vertex * path_weighted_throughput_after_rc_vertex * bsdf_throughput * light_emission).luminance();
 
-#if ReSTIR_PT_DeltaReplayShift == KERNEL_OPTION_TRUE
+#if RESTIR_PT_DELTA_REPLAY_CODE
 	if (delta_replay_sample_classes != nullptr)
 	{
 		// The same selection as add_one_candidate()
@@ -222,7 +222,7 @@ HIPRT_DEVICE void ReSTIR_PT_add_candidate(int bounce,
 			delta_replay_sample_classes[restir_pt_initial_reservoir.pixel_index] = delta_replay_class;
 	}
 	else
-#endif // #if ReSTIR_PT_DeltaReplayShift == KERNEL_OPTION_TRUE
+#endif // #if RESTIR_PT_DELTA_REPLAY_CODE
 		restir_pt_initial_reservoir.add_one_candidate(restir_pt_initial_sample, weight, random_number_generator);
 	restir_pt_initial_reservoir.sanity_check(make_int2(x, y));
 }

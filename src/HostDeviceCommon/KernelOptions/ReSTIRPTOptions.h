@@ -149,6 +149,10 @@
 
 #endif // #ifndef __KERNELCC__
 
+// The code of the delta replay shift (DeltaReplay.h) is compiled with either shift: the glossy replay shift records the classes of the selected initial
+// candidates and reconnects its paths with the reconnection offsets of the delta replay shift
+#define RESTIR_PT_DELTA_REPLAY_CODE (ReSTIR_PT_DeltaReplayShift == KERNEL_OPTION_TRUE || ReSTIR_PT_GlossyReplayShift == KERNEL_OPTION_TRUE)
+
 // Maximum number of perfectly smooth reflection bounces replayed by the delta replay shift (ReSTIRPTDeltaReplaySettings::levels)
 #define RESTIR_PT_DELTA_REPLAY_MAX_LEVELS 2
 

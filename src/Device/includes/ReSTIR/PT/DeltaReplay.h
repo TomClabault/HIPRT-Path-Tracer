@@ -8,10 +8,10 @@
 
 #include "HostDeviceCommon/KernelOptions/ReSTIRPTOptions.h"
 
-#if ReSTIR_PT_DeltaReplayShift == KERNEL_OPTION_TRUE
+#if RESTIR_PT_DELTA_REPLAY_CODE
 // Trailing parameters of ReSTIR_PT_add_candidate() and the arguments that the wavefront initial candidates pass to them: the number of delta bounces
 // of the path before the vertex of the candidate, the class of the candidate and the buffer of the classes of the selected candidates (nullptr: no class
-// is written). Nothing without the shift, whose call sites then compile without these arguments
+// is written). Nothing without the shift (and without the glossy replay shift), whose call sites then compile without these arguments
 #define RESTIR_PT_DELTA_REPLAY_CANDIDATE_PARAMETERS                                                                                                            \
 	, int rc_bounce_offset = 0, unsigned int delta_replay_class = 0, unsigned int *delta_replay_sample_classes = nullptr
 #define RESTIR_PT_DELTA_REPLAY_CANDIDATE_ARGUMENTS(rc_bounce_offset_value, delta_replay_class_value, delta_replay_sample_classes_value)                        \
@@ -21,15 +21,16 @@
 // vertex. Nothing without the shift
 #define RESTIR_PT_DELTA_REPLAY_LEVEL_PARAMETER , int delta_replay_level
 #define RESTIR_PT_DELTA_REPLAY_LEVEL_ARGUMENT  , delta_replay_level
-#else
+#else // #if RESTIR_PT_DELTA_REPLAY_CODE
 #define RESTIR_PT_DELTA_REPLAY_CANDIDATE_PARAMETERS
 #define RESTIR_PT_DELTA_REPLAY_CANDIDATE_ARGUMENTS(rc_bounce_offset_value, delta_replay_class_value, delta_replay_sample_classes_value)
 #define RESTIR_PT_DELTA_REPLAY_LEVEL_PARAMETER
 #define RESTIR_PT_DELTA_REPLAY_LEVEL_ARGUMENT
-#endif // #if ReSTIR_PT_DeltaReplayShift == KERNEL_OPTION_TRUE
+#endif // #if RESTIR_PT_DELTA_REPLAY_CODE
 
-// The whole shift, its includes too, is only compiled with the ReSTIR_PT_DeltaReplayShift kernel option
-#if ReSTIR_PT_DeltaReplayShift == KERNEL_OPTION_TRUE
+// The whole shift, its includes too, is only compiled with the ReSTIR_PT_DeltaReplayShift kernel option or with the glossy replay shift
+// (RESTIR_PT_DELTA_REPLAY_CODE), which does not run the passes of the shift
+#if RESTIR_PT_DELTA_REPLAY_CODE
 
 #include "Device/includes/BSDFs/BSDFDispatcher.h"
 #include "Device/includes/Intersect.h"
@@ -358,6 +359,6 @@ HIPRT_DEVICE HIPRT_INLINE ColorRGB32F ReSTIR_PT_delta_replay_shade_pixel(const H
 	return radiance;
 }
 
-#endif // #if ReSTIR_PT_DeltaReplayShift == KERNEL_OPTION_TRUE
+#endif // #if RESTIR_PT_DELTA_REPLAY_CODE
 
 #endif // #ifndef DEVICE_RESTIR_PT_DELTA_REPLAY_H
