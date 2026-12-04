@@ -1781,40 +1781,41 @@ void ImGuiSettingsWindow::draw_sampling_panel()
 						last_vram_usage = m_renderer->get_ReSTIR_PT_render_pass()->get_VRAM_usage_breakdown();
 					ImGui::Text("VRAM Usage: %.3fMB", last_vram_usage.get_total_bytes() / 1000000.0f);
 
-					std::string restir_pt_vram_tooltip =
-						std::format("Breakdown:\n"
-									"  - Reservoirs: {:.3f}MB\n"
-									"    - Initial candidates: {:.3f}MB\n"
-									"    - Initial candidates working samples: {:.3f}MB\n"
-									"    - Temporal reuse: {:.3f}MB\n"
-									"    - Spatial reuse: {:.3f}MB\n"
-									"  - SPMIS spatial reuse: {:.3f}MB\n"
-									"    - Pixel hashes and checksums: {:.3f}MB\n"
-									"    - Pixel cell indices: {:.3f}MB\n"
-									"    - Cell counters and offsets: {:.3f}MB\n"
-									"    - Cell CDFs and LUTs: {:.3f}MB\n"
-									"    - Cell variance: {:.3f}MB\n"
-									"    - Union domain neighbor records: {:.3f}MB\n"
-									"    - Union domain cell alias tables: {:.3f}MB\n"
-									"    - Union domain cache: {:.3f}MB\n"
-									"    - Union domain shadow split state: {:.3f}MB\n"
-									"  - Wavefront initial candidates: {:.3f}MB\n"
-									"    - Staging buffers: {:.3f}MB\n"
-									"    - Path data: {:.3f}MB\n"
-									"    - Primary material family queues backup: {:.3f}MB\n"
-									"  - Delta replay shift: {:.3f}MB\n"
-									"  - Multi-sample output: {:.3f}MB\n",
-									last_vram_usage.get_reservoirs_bytes() / 1000000.0f, last_vram_usage.initial_candidates_reservoirs / 1000000.0f,
-									last_vram_usage.initial_candidates_working_samples / 1000000.0f, last_vram_usage.temporal_reservoirs / 1000000.0f,
-									last_vram_usage.spatial_reservoirs / 1000000.0f, last_vram_usage.get_spmis_bytes() / 1000000.0f,
-									last_vram_usage.spmis_pixel_hashes / 1000000.0f, last_vram_usage.spmis_pixel_cell_indices / 1000000.0f,
-									last_vram_usage.spmis_cell_counters_and_offsets / 1000000.0f, last_vram_usage.spmis_cell_cdfs / 1000000.0f,
-									last_vram_usage.spmis_cell_variance / 1000000.0f, last_vram_usage.spmis_union_domain_neighbor_records / 1000000.0f,
-									last_vram_usage.spmis_union_domain_cell_alias_tables / 1000000.0f, last_vram_usage.spmis_union_domain_cache / 1000000.0f,
-									last_vram_usage.spmis_union_domain_shadow_split / 1000000.0f, last_vram_usage.get_wavefront_bytes() / 1000000.0f,
-									last_vram_usage.wavefront_staging_buffers / 1000000.0f, last_vram_usage.wavefront_path_data / 1000000.0f,
-									last_vram_usage.wavefront_primary_material_family_queues_backup / 1000000.0f,
-									last_vram_usage.delta_replay_buffers / 1000000.0f, last_vram_usage.multi_sample_output_buffers / 1000000.0f);
+					std::string restir_pt_vram_tooltip = std::format(
+						"Breakdown:\n"
+						"  - Reservoirs: {:.3f}MB\n"
+						"    - Initial candidates: {:.3f}MB\n"
+						"    - Initial candidates working samples: {:.3f}MB\n"
+						"    - Temporal reuse: {:.3f}MB\n"
+						"    - Spatial reuse: {:.3f}MB\n"
+						"  - SPMIS spatial reuse: {:.3f}MB\n"
+						"    - Pixel hashes and checksums: {:.3f}MB\n"
+						"    - Pixel cell indices: {:.3f}MB\n"
+						"    - Cell counters and offsets: {:.3f}MB\n"
+						"    - Cell CDFs and LUTs: {:.3f}MB\n"
+						"    - Cell variance: {:.3f}MB\n"
+						"    - Union domain neighbor records: {:.3f}MB\n"
+						"    - Union domain cell alias tables: {:.3f}MB\n"
+						"    - Union domain cache: {:.3f}MB\n"
+						"    - Union domain shadow split state: {:.3f}MB\n"
+						"  - Wavefront initial candidates: {:.3f}MB\n"
+						"    - Staging buffers: {:.3f}MB\n"
+						"    - Path data: {:.3f}MB\n"
+						"    - Primary material family queues backup: {:.3f}MB\n"
+						"  - Delta replay shift: {:.3f}MB\n"
+						"  - Multi-sample output: {:.3f}MB\n"
+						"  - Glossy replay shift: {:.3f}MB\n",
+						last_vram_usage.get_reservoirs_bytes() / 1000000.0f, last_vram_usage.initial_candidates_reservoirs / 1000000.0f,
+						last_vram_usage.initial_candidates_working_samples / 1000000.0f, last_vram_usage.temporal_reservoirs / 1000000.0f,
+						last_vram_usage.spatial_reservoirs / 1000000.0f, last_vram_usage.get_spmis_bytes() / 1000000.0f,
+						last_vram_usage.spmis_pixel_hashes / 1000000.0f, last_vram_usage.spmis_pixel_cell_indices / 1000000.0f,
+						last_vram_usage.spmis_cell_counters_and_offsets / 1000000.0f, last_vram_usage.spmis_cell_cdfs / 1000000.0f,
+						last_vram_usage.spmis_cell_variance / 1000000.0f, last_vram_usage.spmis_union_domain_neighbor_records / 1000000.0f,
+						last_vram_usage.spmis_union_domain_cell_alias_tables / 1000000.0f, last_vram_usage.spmis_union_domain_cache / 1000000.0f,
+						last_vram_usage.spmis_union_domain_shadow_split / 1000000.0f, last_vram_usage.get_wavefront_bytes() / 1000000.0f,
+						last_vram_usage.wavefront_staging_buffers / 1000000.0f, last_vram_usage.wavefront_path_data / 1000000.0f,
+						last_vram_usage.wavefront_primary_material_family_queues_backup / 1000000.0f, last_vram_usage.delta_replay_buffers / 1000000.0f,
+						last_vram_usage.multi_sample_output_buffers / 1000000.0f, last_vram_usage.glossy_replay_buffers / 1000000.0f);
 
 					ImGuiRenderer::show_help_marker(restir_pt_vram_tooltip.c_str());
 
@@ -1849,6 +1850,7 @@ void ImGuiSettingsWindow::draw_sampling_panel()
 					draw_ReSTIR_PT_bias_correction_panel();
 					draw_ReSTIR_PT_SPMIS_settings_panel();
 					draw_ReSTIR_PT_delta_replay_panel();
+					draw_ReSTIR_PT_glossy_replay_panel();
 
 					if (ImGui::CollapsingHeader("Debug"))
 					{
@@ -3972,6 +3974,106 @@ void ImGuiSettingsWindow::draw_ReSTIR_PT_delta_replay_panel()
 			else
 				ImGui::Text("Automatic switch: measuring");
 		}
+
+		ImGui::EndDisabled();
+
+		ImGui::TreePop();
+		ImGui::Dummy(ImVec2(0.0f, 20.0f));
+	}
+}
+
+void ImGuiSettingsWindow::draw_ReSTIR_PT_glossy_replay_panel()
+{
+	std::shared_ptr<GPUKernelCompilerOptions> global_kernel_options = m_renderer->get_global_compiler_options();
+	HIPRTRenderSettings& render_settings							= m_renderer->get_render_settings();
+	ReSTIRPTSettings& restir_pt_settings							= render_settings.restir_pt_settings;
+
+	if (ImGui::CollapsingHeader("Glossy Replay Shift"))
+	{
+		ImGui::TreePush("ReSTIR PT - Glossy replay shift tree");
+
+		bool use_glossy_replay_shift = global_kernel_options->get_macro_value(GPUKernelCompilerOptions::RESTIR_PT_GLOSSY_REPLAY_SHIFT);
+		if (ImGui::Checkbox("Use glossy replay shift", &use_glossy_replay_shift))
+		{
+			global_kernel_options->set_macro_value(GPUKernelCompilerOptions::RESTIR_PT_GLOSSY_REPLAY_SHIFT,
+												   use_glossy_replay_shift ? KERNEL_OPTION_TRUE : KERNEL_OPTION_FALSE);
+			m_renderer->recompile_kernels();
+
+			m_render_window->set_render_dirty(true);
+		}
+		ImGuiRenderer::show_help_marker(
+			"Reuses the paths whose primary hit took the glossy specular lobe of a specular diffuse material (specular roughness below the glossy "
+			"threshold, not perfectly smooth), which the reconnection shift keeps at their pixel: the random numbers of that BSDF sample are replayed "
+			"through the lobe of the receiving pixel, the replayed ray is traced and the path reconnects at the vertex after it, in a reuse pass of "
+			"its own. Only the pixels whose primary hit has such a glossy lobe are concerned. With the delta replay shift, perfectly smooth primary "
+			"lobes go to the delta replay shift, glossy ones to the glossy replay shift.\n\nChanging this recompiles the kernels.");
+
+		// The shift only runs in the union domain reuse, with the spatial reuse pass and one initial path tree
+		bool spatial_reuse_used = compute_ReSTIR_PT_using_SPMIS_union_domain_boolean() && restir_pt_settings.spatial_pass.do_spatial_reuse_pass;
+		bool glossy_replay_used =
+			spatial_reuse_used && global_kernel_options->get_macro_value(GPUKernelCompilerOptions::RESTIR_PT_INITIAL_PATH_TREES_COUNT) == 1;
+		if (use_glossy_replay_shift && !spatial_reuse_used)
+			ImGui::TextWrapped("Inactive: the glossy replay shift needs the union domain reuse (\"SPMIS Settings\" > \"Union domain reuse\") and the "
+							   "spatial reuse pass.");
+		else if (use_glossy_replay_shift && !glossy_replay_used)
+			ImGui::TextWrapped("Inactive: the glossy replay shift needs a single initial path tree (\"Initial candidates\" > \"Initial path trees count\").");
+
+		ImGui::BeginDisabled(!use_glossy_replay_shift || !glossy_replay_used);
+
+		ImGui::Dummy(ImVec2(0.0f, 20.0f));
+
+		ReSTIRPTGlossyReplaySettings& glossy_replay_settings = restir_pt_settings.glossy_replay;
+
+		if (ImGui::SliderFloat("Glossy roughness threshold", &glossy_replay_settings.roughness_threshold, 0.0f, 1.0f, "%.3f", ImGuiSliderFlags_AlwaysClamp))
+			m_render_window->set_render_dirty(true);
+		ImGuiRenderer::show_help_marker("A specular lobe of a specular diffuse material whose roughness is below this value (and that is not perfectly "
+										"smooth) is glossy: the paths that took it at the primary hit are reused by the glossy replay shift.");
+
+		if (ImGui::Checkbox("Lobe footprint rule", &glossy_replay_settings.footprint_rule))
+			m_render_window->set_render_dirty(true);
+		ImGuiRenderer::show_help_marker(
+			"Traces one ray in the mirror direction at every pixel of a glossy material and keeps the glossy replay shift only at the pixels where that "
+			"ray hits a surface without a perfectly smooth lobe and where the footprint of the glossy lobe on that surface (radius 2 x alpha x "
+			"distance to the hit) spans fewer screen pixels than the threshold below. Where the lobe is wide on the screen, the reconnection shift "
+			"already shares it between neighboring pixels and the glossy replay is noisier. The other pixels of glossy materials use the "
+			"reconnection shift only.");
+
+		ImGui::BeginDisabled(!glossy_replay_settings.footprint_rule);
+
+		if (ImGui::SliderFloat("Footprint threshold (px)", &glossy_replay_settings.footprint_threshold, 1.0f, 64.0f, "%.1f", ImGuiSliderFlags_AlwaysClamp))
+			m_render_window->set_render_dirty(true);
+		ImGuiRenderer::show_help_marker("Pixels whose glossy lobe footprint on the reflected surface spans at least this many screen pixels (at the depth "
+										"of the pixel) are left to the reconnection shift.");
+
+		ImGui::EndDisabled();
+
+		if (ImGui::SliderInt("Tile radius", &glossy_replay_settings.tile_radius, 0, RESTIR_PT_GLOSSY_REPLAY_MAX_TILE_RADIUS, "%d",
+							 ImGuiSliderFlags_AlwaysClamp))
+			m_render_window->set_render_dirty(true);
+		ImGuiRenderer::show_help_marker("The reuse domain of a pixel is the set of glossy pixels of the (2 R + 1) x (2 R + 1) tiles of 16 x 16 pixels "
+										"around its tile.");
+
+		if (ImGui::SliderInt("Proposal count", &glossy_replay_settings.proposal_count, 1, RESTIR_PT_GLOSSY_REPLAY_MAX_PROPOSALS, "%d",
+							 ImGuiSliderFlags_AlwaysClamp))
+			m_render_window->set_render_dirty(true);
+		ImGuiRenderer::show_help_marker("How many neighbors are drawn uniformly in the domain, among which every neighbor slot picks one with a cheap "
+										"estimate of its contribution (no ray).");
+
+		if (ImGui::SliderInt("Neighbor slots", &glossy_replay_settings.slot_count, 1, RESTIR_PT_GLOSSY_REPLAY_MAX_SLOTS, "%d", ImGuiSliderFlags_AlwaysClamp))
+			m_render_window->set_render_dirty(true);
+		ImGuiRenderer::show_help_marker("How many neighbor samples are reused per pixel. Each one costs a replayed ray and a visibility ray, plus a "
+										"companion evaluation for its MIS weight.");
+
+		if (ImGui::SliderFloat("Defensive share", &glossy_replay_settings.defensive_share, 0.0f, 1.0f, "%.3f", ImGuiSliderFlags_AlwaysClamp))
+			m_render_window->set_render_dirty(true);
+		ImGuiRenderer::show_help_marker("Share of the pick probability spread uniformly over the eligible proposals, against the share proportional to "
+										"their estimated contribution.");
+
+		if (ImGui::SliderInt("Canonical probes", &glossy_replay_settings.probe_count, 2, RESTIR_PT_GLOSSY_REPLAY_MAX_PROBES, "%d",
+							 ImGuiSliderFlags_AlwaysClamp))
+			m_render_window->set_render_dirty(true);
+		ImGuiRenderer::show_help_marker("How many pixels of the domain (one replayed ray and one visibility ray each) estimate the MIS weight of the own "
+										"sample of the pixel.");
 
 		ImGui::EndDisabled();
 
