@@ -15,9 +15,11 @@
 
 /**
  * Glossy pixels of the glossy replay shift (GlossyReplay.h), before the split kernel and the reconnection shift reuse: sets the glossy flag in the pixel flags
- * of the G-buffer and writes the parameters of the analytic rough lobe posterior of the pixel.
+ * of the G-buffer and writes the parameters of the analytic rough lobe posterior of the pixel. With the lobe footprint rule
+ * (ReSTIRPTGlossyReplaySettings::footprint_rule), it runs before the initial candidates and keeps the glossy flag only at the pixels whose mirror point
+ * passes the rule.
  *
- * One thread per pixel over 8 x 8 blocks. Traces no ray
+ * One thread per pixel over 8 x 8 blocks. Traces no ray without the lobe footprint rule, one mirror ray per pixel of a glossy material with it
  */
 #ifdef __KERNELCC__
 // HIP does not support dynamic initialization of device pointers in constant memory, so keep the uploaded structure as raw bytes.
@@ -77,6 +79,23 @@ GLOBAL_KERNEL_SIGNATURE(void) inline ReSTIR_PT_GlossyReplayPrepass(HIPRTRenderDa
 	MaterialUtils::get_alphas(primary.material.roughness, 0.0f, parameters.alpha, alpha_y);
 
 	render_data.render_settings.restir_pt_settings.glossy_replay.pixel_parameters[pixel_index] = parameters;
+
+	const ReSTIRPTGlossyReplaySettings& glossy_replay = render_data.render_settings.restir_pt_settings.glossy_replay;
+
+	// Lobe footprint rule: no glossy class without a valid mirror point or when the footprint of the glossy lobe on the reflected surface, in pixels of
+	// the screen at the depth of the primary hit, reaches the threshold
+	if (glossy_replay.footprint_rule)
+	{
+		float3_t mirror_point;
+		if (!ReSTIR_PT_glossy_replay_trace_mirror_point(render_data, primary, random_number_generator, mirror_point))
+			return;
+
+		float footprint_radius = 2.0f * parameters.alpha * hippt::length(mirror_point - primary.hit_info.inter_point);
+		float pixel_footprint  = hippt::length(primary.hit_info.inter_point - render_data.current_camera.position) * 2.0f *
+								tanf(render_data.current_camera.vertical_fov * 0.5f) / render_data.render_settings.render_resolution.y;
+		if (footprint_radius >= glossy_replay.footprint_threshold * pixel_footprint)
+			return;
+	}
 
 	Octahedral24BitNormalPadded32b packed_shading_normal = render_data.g_buffer.shading_normals[pixel_index];
 	packed_shading_normal.set_padding(static_cast<unsigned char>(packed_shading_normal.get_padding() | RESTIR_PT_GLOSSY_REPLAY_PIXEL_FLAG));

@@ -365,7 +365,8 @@ ReSTIRPTRenderPass::ReSTIRPTRenderPass(GPURenderer* renderer, std::shared_ptr<GP
 		ReSTIRPTRenderPass::KERNEL_FUNCTION_NAMES.at(ReSTIRPTRenderPass::RESTIR_PT_DELTA_REPLAY_SPLIT_INPUTS_KERNEL_ID));
 	m_kernels[ReSTIRPTRenderPass::RESTIR_PT_DELTA_REPLAY_SPLIT_INPUTS_KERNEL_ID]->synchronize_options_with(m_compiler_options);
 
-	// Kernels of the glossy replay shift. The evaluate kernel traces two rays per work item: the shared stack BVH traversal of the spatial reuse kernels
+	// Kernels of the glossy replay shift. The prepass traces one mirror ray per pixel of a glossy material with the lobe footprint rule, the evaluate
+	// kernel two rays per work item: the shared stack BVH traversal of the spatial reuse kernels
 	for (const std::string& kernel_id : ReSTIRPTRenderPass::get_glossy_replay_kernel_ids())
 	{
 		m_kernels[kernel_id] = std::make_shared<GPUKernel>(this->get_name() + "::" + kernel_id);
@@ -1276,6 +1277,9 @@ bool ReSTIRPTRenderPass::launch_async(HIPRTRenderData& render_data, GPUKernelCom
 	// GPUKernel records every kernel launch automatically and accumulates its execution time for the frame.
 
 	configure_initial_candidates_pass(render_data);
+
+	// Glossy replay shift with the lobe footprint rule: the glossy pixels, which the initial candidates read
+	launch_glossy_replay_footprint_prepass(render_data, compiler_options);
 	launch_initial_candidates_pass(render_data);
 
 	configure_temporal_reuse_pass(render_data);

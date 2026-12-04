@@ -395,6 +395,39 @@ HIPRT_DEVICE ColorRGB32F ReSTIR_PT_glossy_replay_evaluate(const HIPRTRenderData&
 }
 
 /**
+ * Mirror point of the pixel of 'primary' for the lobe footprint rule (ReSTIRPTGlossyReplaySettings::footprint_rule): the hit of the ray from x1 in the
+ * mirror direction of the view direction, the peak of the glossy lobe around which the replayed rays of the shift land. Returns false when the ray misses
+ * the scene or hits a surface with a perfectly smooth lobe
+ */
+HIPRT_DEVICE bool ReSTIR_PT_glossy_replay_trace_mirror_point(const HIPRTRenderData& render_data,
+															 const ReSTIRPTGlossyReplayPrimary& primary,
+															 Xorshift32Generator& random_number_generator,
+															 float3_t& out_mirror_point)
+{
+	hiprtRay mirror_ray;
+	mirror_ray.origin	 = primary.hit_info.inter_point;
+	mirror_ray.direction = reflect_ray(primary.view_direction, primary.hit_info.shading_normal);
+
+	// A reflection keeps the volume state of the primary hit with the primary material popped from the interior stack, as the BSDF sample of the
+	// replayed rays leaves it (ReSTIR_PT_glossy_replay_sample()). A ray that still counts itself inside the primary material skips the boundaries of
+	// the materials of lower priority it hits (on some scenes the GPU then never returns from the trace)
+	RayPayload ray_payload;
+	ray_payload.volume_state = primary.volume_state;
+	ray_payload.volume_state.interior_stack.pop(false);
+
+	HitInfo hit_info;
+	if (!trace_main_path_ray(render_data, mirror_ray, ray_payload, hit_info, primary.hit_info.primitive_index, random_number_generator))
+		return false;
+
+	if (ReSTIR_PT_glossy_replay_smooth_material(ray_payload.material))
+		return false;
+
+	out_mirror_point = hit_info.inter_point;
+
+	return true;
+}
+
+/**
  * Index of the tile of the pixel (x, y) in the tile lists of the domains (RESTIR_PT_GLOSSY_REPLAY_TILE_SIZE square tiles)
  */
 HIPRT_DEVICE HIPRT_INLINE unsigned int ReSTIR_PT_glossy_replay_tile_index(const HIPRTRenderData& render_data, int x, int y)

@@ -148,12 +148,27 @@ void ReSTIRPTRenderPass::update_render_data_glossy_replay(HIPRTRenderData& rende
 	glossy_replay.inputs = active ? m_glossy_replay_inputs.get_device_pointer() : nullptr;
 }
 
-void ReSTIRPTRenderPass::launch_glossy_replay_split_passes(HIPRTRenderData& render_data)
+void ReSTIRPTRenderPass::launch_glossy_replay_footprint_prepass(HIPRTRenderData& render_data, GPUKernelCompilerOptions& compiler_options)
 {
+	if (!render_data.render_settings.restir_pt_settings.glossy_replay.footprint_rule || !glossy_replay_active(render_data, compiler_options))
+		return;
+
 	upload_render_data(ReSTIRPTRenderPass::RESTIR_PT_GLOSSY_REPLAY_PREPASS_KERNEL_ID, render_data);
 	m_kernels[ReSTIRPTRenderPass::RESTIR_PT_GLOSSY_REPLAY_PREPASS_KERNEL_ID]->launch_asynchronous(
 		KernelBlockWidthHeight, KernelBlockWidthHeight, m_renderer->m_render_resolution.x, m_renderer->m_render_resolution.y, nullptr,
 		m_renderer->get_main_stream());
+}
+
+void ReSTIRPTRenderPass::launch_glossy_replay_split_passes(HIPRTRenderData& render_data)
+{
+	// With the lobe footprint rule, the prepass ran before the initial candidates (launch_glossy_replay_footprint_prepass())
+	if (!render_data.render_settings.restir_pt_settings.glossy_replay.footprint_rule)
+	{
+		upload_render_data(ReSTIRPTRenderPass::RESTIR_PT_GLOSSY_REPLAY_PREPASS_KERNEL_ID, render_data);
+		m_kernels[ReSTIRPTRenderPass::RESTIR_PT_GLOSSY_REPLAY_PREPASS_KERNEL_ID]->launch_asynchronous(
+			KernelBlockWidthHeight, KernelBlockWidthHeight, m_renderer->m_render_resolution.x, m_renderer->m_render_resolution.y, nullptr,
+			m_renderer->get_main_stream());
+	}
 
 	upload_render_data(ReSTIRPTRenderPass::RESTIR_PT_GLOSSY_REPLAY_SPLIT_KERNEL_ID, render_data);
 	m_kernels[ReSTIRPTRenderPass::RESTIR_PT_GLOSSY_REPLAY_SPLIT_KERNEL_ID]->launch_asynchronous(

@@ -280,8 +280,13 @@ private:
 	bool pre_render_update_glossy_replay_buffers(const HIPRTRenderData& render_data, GPUKernelCompilerOptions& compiler_options);
 	void update_render_data_glossy_replay(HIPRTRenderData& render_data);
 	/**
-	 * Glossy pixels and lobe-class split of the initial candidates reservoirs: before the delta replay split and the cell build of the primary pass,
-	 * which read the split input
+	 * Glossy pixels (prepass) with the lobe footprint rule (ReSTIRPTGlossyReplaySettings::footprint_rule): before the initial candidates, which mark the
+	 * glossy samples only at the glossy pixels. Launches nothing without the rule: the split passes then launch the prepass
+	 */
+	void launch_glossy_replay_footprint_prepass(HIPRTRenderData& render_data, GPUKernelCompilerOptions& compiler_options);
+	/**
+	 * Glossy pixels (without the lobe footprint rule) and lobe-class split of the initial candidates reservoirs: before the delta replay split and the
+	 * cell build of the primary pass, which read the split input
 	 */
 	void launch_glossy_replay_split_passes(HIPRTRenderData& render_data);
 	/**

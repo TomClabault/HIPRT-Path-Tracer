@@ -46,6 +46,17 @@ struct ReSTIRPTGlossyReplaySettings
 {
 	// A specular lobe with a roughness below this value (and not perfectly smooth) is glossy
 	float roughness_threshold = 0.25f;
+	// Lobe footprint rule: a pixel of a glossy material has a glossy class only if the ray in the mirror direction of its view direction hits a surface
+	// without a perfectly smooth lobe and if the footprint of the glossy lobe on that surface (radius 2 alpha x distance to the hit) spans fewer than
+	// 'footprint_threshold' pixels of the screen at the depth of the pixel.
+	//
+	// Neighbors d pixels apart reflect parallel rays about d pixel footprints apart on the reflected surface: when the lobe footprint covers the
+	// reuse neighborhood, the reconnection at x2 of the reconnection shift reuse already shares the lobe between the neighbors and the replay would
+	// only take the paths away from it. Without a valid mirror point (sky, perfectly smooth surface), the replayed rays often fail the same way and the
+	// glossy class would be left with the own sample of the pixel. Costs the mirror ray of every pixel of a glossy material, traced before the initial
+	// candidates (they mark glossy samples only at the pixels with a glossy class)
+	bool footprint_rule		  = true;
+	float footprint_threshold = 16.0f;
 	// The reuse domain of a receiver is the set of glossy pixels of the (2 T + 1) x (2 T + 1) tiles around its tile, clipped to the image, without the
 	// receiver (T <= RESTIR_PT_GLOSSY_REPLAY_MAX_TILE_RADIUS)
 	int tile_radius = 1;

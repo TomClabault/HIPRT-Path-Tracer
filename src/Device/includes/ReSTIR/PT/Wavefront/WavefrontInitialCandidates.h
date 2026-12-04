@@ -1149,13 +1149,19 @@ HIPRT_DEVICE void ReSTIR_PT_wavefront_shade_path(HIPRTRenderData& render_data,
 
 #if ReSTIR_PT_GlossyReplayShift == KERNEL_OPTION_TRUE
 	// The BSDF sample of the primary hit took the glossy specular lobe: a path of the glossy replay shift (GlossyReplay.h). Decided after the delta level
-	// is stored: the glossy path keeps the delta level 0 of the delta replay shift, its reconnection offset comes from its own flag
+	// is stored: the glossy path keeps the delta level 0 of the delta replay shift, its reconnection offset comes from its own flag.
+	//
+	// With the lobe footprint rule, only at the glossy pixels (flag of the prepass, launched before the initial candidates): a pixel of a glossy material
+	// without a glossy class keeps its glossy samples in the reconnection shift reuse, as every one of its other samples. The class of a sample must be
+	// the one of its pixel, labelling it by material alone would take the glossy samples away from both reuses at these pixels
 	if constexpr (initialize_primary_path)
 	{
 		if (glossy_replay)
 		{
-			bool glossy_sample = bsdf_pdf > 0.0f && incident_light_info == BSDFIncidentLightInfo::LIGHT_DIRECTION_SAMPLED_FROM_SPECULAR_LOBE &&
-								 ReSTIR_PT_glossy_replay_glossy_material(render_data, ray_payload.material);
+			bool footprint_rule = render_data.render_settings.restir_pt_settings.glossy_replay.footprint_rule;
+			bool glossy_sample	= bsdf_pdf > 0.0f && incident_light_info == BSDFIncidentLightInfo::LIGHT_DIRECTION_SAMPLED_FROM_SPECULAR_LOBE &&
+								 ReSTIR_PT_glossy_replay_glossy_material(render_data, ray_payload.material) &&
+								 (!footprint_rule || ReSTIR_PT_glossy_replay_glossy_pixel(render_data, pixel_index));
 			if (glossy_sample)
 				render_data.render_settings.restir_pt_settings.glossy_replay.bsdf_seeds[pixel_index] = glossy_bsdf_seed;
 
