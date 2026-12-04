@@ -15,6 +15,7 @@
 #include "Device/includes/Intersect.h"
 #include "Device/includes/LightSampling/PDFConversion.h"
 #include "Device/includes/Material.h"
+#include "Device/includes/ReSTIR/PT/GlossyReplayPosterior.h"
 #include "Device/includes/ReSTIR/PT/Reservoir.h"
 #include "Device/includes/ReSTIR/PT/SpatialTargetFunctionBSDFApproximation.h"
 #include "Device/includes/ReSTIR/PT/Utils.h"
@@ -181,6 +182,14 @@ HIPRT_DEVICE HIPRT_FORCEINLINE bool ReSTIR_PT_multi_sample_output_shade(const HI
 	if (candidate_mask & RESTIR_PT_MULTI_SAMPLE_OUTPUT_FALLBACK_BIT)
 		return false;
 
+#if ReSTIR_PT_GlossyReplayShift == KERNEL_OPTION_TRUE
+	// Glossy replay shift: at a glossy pixel, the pass of the reconnection shift estimates the rough lobe class of the paths of the BSDF type, whose
+	// integrand is the path contribution times the exact rough lobe posterior of the pixel (GlossyReplay.h), the factor that the shading of the selected
+	// sample applies. The UCWs of the rough class samples are divided by their own posterior: shaded without the factor, the pass would estimate the whole
+	// integral at the pixel and the glossy class that the shift adds would be counted twice
+	bool rough_class_pixel = pass == 0 && ReSTIR_PT_glossy_replay_enabled(render_data) && ReSTIR_PT_glossy_replay_glossy_pixel(render_data, pixel_index);
+#endif // #if ReSTIR_PT_GlossyReplayShift == KERNEL_OPTION_TRUE
+
 	ColorRGB32F radiance(0.0f);
 
 	while (candidate_mask != 0)
@@ -206,7 +215,19 @@ HIPRT_DEVICE HIPRT_FORCEINLINE bool ReSTIR_PT_multi_sample_output_shade(const HI
 				ReSTIR_PT_target_function_neighbor_sample_incident_light_info(sample.incident_light_info_at_visible_point);
 		}
 
+#if ReSTIR_PT_GlossyReplayShift == KERNEL_OPTION_TRUE
+		ColorRGB32F sample_radiance = ReSTIR_PT_multi_sample_output_sample_contribution(render_data, sample, surface, random_number_generator) * coefficient;
+		if (rough_class_pixel && !sample.di_sample && sample_radiance.luminance() > 0.0f)
+		{
+			float3_t direction = sample.is_envmap_path() ? sample.rc_vertex : hippt::normalize(sample.rc_vertex - surface.shading_point);
+			sample_radiance *=
+				ReSTIR_PT_glossy_replay_pixel_rough_posterior(render_data, pixel_index, surface.volume_state, direction, random_number_generator);
+		}
+
+		radiance += sample_radiance;
+#else
 		radiance += ReSTIR_PT_multi_sample_output_sample_contribution(render_data, sample, surface, random_number_generator) * coefficient;
+#endif // #if ReSTIR_PT_GlossyReplayShift == KERNEL_OPTION_TRUE
 	}
 
 	out_radiance = radiance;
