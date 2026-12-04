@@ -8,6 +8,7 @@
 
 #include "Device/includes/ReSTIR/PT/Reservoir.h"
 #include "HIPRT-Orochi/OrochiBuffer.h"
+#include "HostDeviceCommon/ReSTIR/ReSTIRPTGlossyReplayInput.h"
 #include "Renderer/CPUGPUCommonDataStructures/ReSTIR/ReSTIRPTSPMISDataHost.h"
 #include "Renderer/CPUGPUCommonDataStructures/ReSTIR/ReSTIRPTWavefrontDataHost.h"
 #include "Renderer/RenderPasses/ReSTIRPTDeltaReplayBuffers.h"
@@ -46,6 +47,8 @@ struct ReSTIRPTVRAMUsage
 	std::size_t delta_replay_buffers = 0;
 	// Candidate lists of the multi-sample output (ReSTIR_PT_MultiSampleOutput), only allocated while it can run
 	std::size_t multi_sample_output_buffers = 0;
+	// Buffers of the glossy replay shift (ReSTIR_PT_GlossyReplayShift), only allocated while the shift can run
+	std::size_t glossy_replay_buffers = 0;
 
 	std::size_t get_reservoirs_bytes() const
 	{
@@ -65,7 +68,7 @@ struct ReSTIRPTVRAMUsage
 
 	std::size_t get_total_bytes() const
 	{
-		return get_reservoirs_bytes() + get_spmis_bytes() + get_wavefront_bytes() + delta_replay_buffers + multi_sample_output_buffers;
+		return get_reservoirs_bytes() + get_spmis_bytes() + get_wavefront_bytes() + delta_replay_buffers + multi_sample_output_buffers + glossy_replay_buffers;
 	}
 };
 
@@ -106,6 +109,13 @@ public:
 	// Kernels of the delta replay shift of the union domain reuse (Device/includes/ReSTIR/PT/DeltaReplay.h)
 	static const std::string RESTIR_PT_DELTA_REPLAY_MIRROR_G_BUFFER_KERNEL_ID;
 	static const std::string RESTIR_PT_DELTA_REPLAY_SPLIT_INPUTS_KERNEL_ID;
+	// Kernels of the glossy replay shift of the union domain reuse (Device/includes/ReSTIR/PT/GlossyReplay.h)
+	static const std::string RESTIR_PT_GLOSSY_REPLAY_PREPASS_KERNEL_ID;
+	static const std::string RESTIR_PT_GLOSSY_REPLAY_SPLIT_KERNEL_ID;
+	static const std::string RESTIR_PT_GLOSSY_REPLAY_BUILD_LISTS_KERNEL_ID;
+	static const std::string RESTIR_PT_GLOSSY_REPLAY_SELECT_KERNEL_ID;
+	static const std::string RESTIR_PT_GLOSSY_REPLAY_EVALUATE_KERNEL_ID;
+	static const std::string RESTIR_PT_GLOSSY_REPLAY_COMBINE_KERNEL_ID;
 
 	static const std::unordered_map<std::string, std::string> KERNEL_FUNCTION_NAMES;
 	static const std::unordered_map<std::string, std::string> KERNEL_FILES;
@@ -256,6 +266,30 @@ private:
 	void update_render_data_multi_sample_output(HIPRTRenderData& render_data);
 
 	/**
+	 * Glossy replay shift of the union domain reuse (Device/includes/ReSTIR/PT/GlossyReplay.h, ReSTIRPTGlossyReplay.cpp).
+	 *
+	 * Its kernels are only compiled with the shift (ReSTIR_PT_GlossyReplayShift). Its buffers are allocated whenever the kernels are compiled with the
+	 * shift and the spatial reuse takes the union domain path. The shift then runs with one initial path tree per pixel
+	 */
+	static const std::vector<std::string>& get_glossy_replay_kernel_ids();
+	bool glossy_replay_buffers_needed(const HIPRTRenderData& render_data, GPUKernelCompilerOptions& compiler_options) const;
+	bool glossy_replay_active(const HIPRTRenderData& render_data, GPUKernelCompilerOptions& compiler_options) const;
+	/**
+	 * Allocates or frees the buffers of the shift, returns true if they were
+	 */
+	bool pre_render_update_glossy_replay_buffers(const HIPRTRenderData& render_data, GPUKernelCompilerOptions& compiler_options);
+	void update_render_data_glossy_replay(HIPRTRenderData& render_data);
+	/**
+	 * Glossy pixels and lobe-class split of the initial candidates reservoirs: before the delta replay split and the cell build of the primary pass,
+	 * which read the split input
+	 */
+	void launch_glossy_replay_split_passes(HIPRTRenderData& render_data);
+	/**
+	 * Selection, exact evaluations and combination of the glossy class, after the union domain reuse
+	 */
+	void launch_glossy_replay_reuse_passes(HIPRTRenderData& render_data);
+
+	/**
 	 * Name of the kernel of the material family 'family_index' whose name for the KernelMaterialSpecializationAll family is 'kernel_id'
 	 */
 	static std::string get_material_family_kernel_id(const std::string& kernel_id, unsigned int family_index);
@@ -343,6 +377,28 @@ private:
 	OrochiBuffer<float> m_multi_sample_output_coefficients[RESTIR_PT_MULTI_SAMPLE_OUTPUT_PASS_COUNT];
 	unsigned int m_multi_sample_output_pixel_count = 0;
 	int m_multi_sample_output_allocated_passes	   = 0;
+
+	// Buffers of the glossy replay shift, see glossy_replay_buffers_needed(). Allocated for 'm_glossy_replay_pixel_count' pixels, 0 when not allocated
+	OrochiBuffer<ReSTIRPTGlossyReplayPixelParameters> m_glossy_replay_pixel_parameters;
+	OrochiBuffer<unsigned int> m_glossy_replay_bsdf_seeds;
+	OrochiBuffer<unsigned int> m_glossy_replay_path_flags;
+	OrochiBuffer<ReSTIRPTDeltaReplayOwnHit> m_glossy_replay_own_hits;
+	OrochiBuffer<unsigned int> m_glossy_replay_sample_classes;
+	OrochiBuffer<ReSTIRPTGlossyReplayInput> m_glossy_replay_inputs;
+	OrochiBuffer<unsigned int> m_glossy_replay_tile_glossy_counts;
+	OrochiBuffer<unsigned int> m_glossy_replay_tile_glossy_lists;
+	OrochiBuffer<unsigned int> m_glossy_replay_tile_donor_counts;
+	OrochiBuffer<unsigned int> m_glossy_replay_tile_donor_lists;
+	OrochiBuffer<int> m_glossy_replay_item_pixels;
+	OrochiBuffer<int> m_glossy_replay_item_owners;
+	OrochiBuffer<float> m_glossy_replay_item_targets;
+	OrochiBuffer<float> m_glossy_replay_item_geometries;
+	OrochiBuffer<ColorRGB32F> m_glossy_replay_slot_values;
+	OrochiBuffer<float> m_glossy_replay_slot_ucws;
+	OrochiBuffer<unsigned int> m_glossy_replay_queue;
+	OrochiBuffer<unsigned int> m_glossy_replay_queue_size;
+	OrochiBuffer<ColorRGB32F> m_glossy_replay_output_radiance;
+	unsigned int m_glossy_replay_pixel_count = 0;
 };
 
 #endif // #ifndef RESTIR_PT_RENDER_PASS_H

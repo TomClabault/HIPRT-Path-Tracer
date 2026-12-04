@@ -42,6 +42,12 @@ const std::string ReSTIRPTRenderPass::RESTIR_PT_SPMIS_BUILD_NEIGHBOR_RECORDS_KER
 const std::string ReSTIRPTRenderPass::RESTIR_PT_SPMIS_BUILD_ALIAS_TABLES_KERNEL_ID	   = "ReSTIR PT - SPMIS Build Alias Tables";
 const std::string ReSTIRPTRenderPass::RESTIR_PT_DELTA_REPLAY_MIRROR_G_BUFFER_KERNEL_ID = "ReSTIR PT - Delta Replay Mirror G-buffer";
 const std::string ReSTIRPTRenderPass::RESTIR_PT_DELTA_REPLAY_SPLIT_INPUTS_KERNEL_ID	   = "ReSTIR PT - Delta Replay Split Inputs";
+const std::string ReSTIRPTRenderPass::RESTIR_PT_GLOSSY_REPLAY_PREPASS_KERNEL_ID		   = "ReSTIR PT - Glossy Replay Prepass";
+const std::string ReSTIRPTRenderPass::RESTIR_PT_GLOSSY_REPLAY_SPLIT_KERNEL_ID		   = "ReSTIR PT - Glossy Replay Split";
+const std::string ReSTIRPTRenderPass::RESTIR_PT_GLOSSY_REPLAY_BUILD_LISTS_KERNEL_ID	   = "ReSTIR PT - Glossy Replay Build Lists";
+const std::string ReSTIRPTRenderPass::RESTIR_PT_GLOSSY_REPLAY_SELECT_KERNEL_ID		   = "ReSTIR PT - Glossy Replay Select";
+const std::string ReSTIRPTRenderPass::RESTIR_PT_GLOSSY_REPLAY_EVALUATE_KERNEL_ID	   = "ReSTIR PT - Glossy Replay Evaluate";
+const std::string ReSTIRPTRenderPass::RESTIR_PT_GLOSSY_REPLAY_COMBINE_KERNEL_ID		   = "ReSTIR PT - Glossy Replay Combine";
 
 const std::unordered_map<std::string, std::string> ReSTIRPTRenderPass::KERNEL_FUNCTION_NAMES = {
 	{ RESTIR_PT_TEMPORAL_REUSE_KERNEL_ID, "ReSTIR_PT_TemporalReuse" },
@@ -62,7 +68,13 @@ const std::unordered_map<std::string, std::string> ReSTIRPTRenderPass::KERNEL_FU
 	{ RESTIR_PT_SPMIS_BUILD_NEIGHBOR_RECORDS_KERNEL_ID, "ReSTIR_PT_SPMIS_BuildNeighborRecords" },
 	{ RESTIR_PT_SPMIS_BUILD_ALIAS_TABLES_KERNEL_ID, "ReSTIR_PT_SPMIS_BuildAliasTables" },
 	{ RESTIR_PT_DELTA_REPLAY_MIRROR_G_BUFFER_KERNEL_ID, "ReSTIR_PT_DeltaReplayMirrorGBuffer" },
-	{ RESTIR_PT_DELTA_REPLAY_SPLIT_INPUTS_KERNEL_ID, "ReSTIR_PT_DeltaReplaySplitInputs" }
+	{ RESTIR_PT_DELTA_REPLAY_SPLIT_INPUTS_KERNEL_ID, "ReSTIR_PT_DeltaReplaySplitInputs" },
+	{ RESTIR_PT_GLOSSY_REPLAY_PREPASS_KERNEL_ID, "ReSTIR_PT_GlossyReplayPrepass" },
+	{ RESTIR_PT_GLOSSY_REPLAY_SPLIT_KERNEL_ID, "ReSTIR_PT_GlossyReplaySplit" },
+	{ RESTIR_PT_GLOSSY_REPLAY_BUILD_LISTS_KERNEL_ID, "ReSTIR_PT_GlossyReplayBuildLists" },
+	{ RESTIR_PT_GLOSSY_REPLAY_SELECT_KERNEL_ID, "ReSTIR_PT_GlossyReplaySelect" },
+	{ RESTIR_PT_GLOSSY_REPLAY_EVALUATE_KERNEL_ID, "ReSTIR_PT_GlossyReplayEvaluate" },
+	{ RESTIR_PT_GLOSSY_REPLAY_COMBINE_KERNEL_ID, "ReSTIR_PT_GlossyReplayCombine" }
 };
 
 const std::unordered_map<std::string, std::string> ReSTIRPTRenderPass::KERNEL_FILES = {
@@ -88,7 +100,13 @@ const std::unordered_map<std::string, std::string> ReSTIRPTRenderPass::KERNEL_FI
 	{ RESTIR_PT_SPMIS_BUILD_NEIGHBOR_RECORDS_KERNEL_ID, DEVICE_KERNELS_DIRECTORY "/ReSTIR/SPMIS/BuildNeighborRecords.h" },
 	{ RESTIR_PT_SPMIS_BUILD_ALIAS_TABLES_KERNEL_ID, DEVICE_KERNELS_DIRECTORY "/ReSTIR/SPMIS/BuildAliasTables.h" },
 	{ RESTIR_PT_DELTA_REPLAY_MIRROR_G_BUFFER_KERNEL_ID, DEVICE_KERNELS_DIRECTORY "/ReSTIR/PT/DeltaReplayMirrorGBuffer.h" },
-	{ RESTIR_PT_DELTA_REPLAY_SPLIT_INPUTS_KERNEL_ID, DEVICE_KERNELS_DIRECTORY "/ReSTIR/PT/DeltaReplaySplitInputs.h" }
+	{ RESTIR_PT_DELTA_REPLAY_SPLIT_INPUTS_KERNEL_ID, DEVICE_KERNELS_DIRECTORY "/ReSTIR/PT/DeltaReplaySplitInputs.h" },
+	{ RESTIR_PT_GLOSSY_REPLAY_PREPASS_KERNEL_ID, DEVICE_KERNELS_DIRECTORY "/ReSTIR/PT/GlossyReplayPrepass.h" },
+	{ RESTIR_PT_GLOSSY_REPLAY_SPLIT_KERNEL_ID, DEVICE_KERNELS_DIRECTORY "/ReSTIR/PT/GlossyReplaySplit.h" },
+	{ RESTIR_PT_GLOSSY_REPLAY_BUILD_LISTS_KERNEL_ID, DEVICE_KERNELS_DIRECTORY "/ReSTIR/PT/GlossyReplayBuildLists.h" },
+	{ RESTIR_PT_GLOSSY_REPLAY_SELECT_KERNEL_ID, DEVICE_KERNELS_DIRECTORY "/ReSTIR/PT/GlossyReplaySelect.h" },
+	{ RESTIR_PT_GLOSSY_REPLAY_EVALUATE_KERNEL_ID, DEVICE_KERNELS_DIRECTORY "/ReSTIR/PT/GlossyReplayEvaluate.h" },
+	{ RESTIR_PT_GLOSSY_REPLAY_COMBINE_KERNEL_ID, DEVICE_KERNELS_DIRECTORY "/ReSTIR/PT/GlossyReplayCombine.h" }
 };
 
 ReSTIRPTRenderPass::ReSTIRPTRenderPass(GPURenderer* renderer, std::shared_ptr<GPUKernelCompilerOptions> options)
@@ -346,6 +364,17 @@ ReSTIRPTRenderPass::ReSTIRPTRenderPass(GPURenderer* renderer, std::shared_ptr<GP
 	m_kernels[ReSTIRPTRenderPass::RESTIR_PT_DELTA_REPLAY_SPLIT_INPUTS_KERNEL_ID]->set_kernel_function_name(
 		ReSTIRPTRenderPass::KERNEL_FUNCTION_NAMES.at(ReSTIRPTRenderPass::RESTIR_PT_DELTA_REPLAY_SPLIT_INPUTS_KERNEL_ID));
 	m_kernels[ReSTIRPTRenderPass::RESTIR_PT_DELTA_REPLAY_SPLIT_INPUTS_KERNEL_ID]->synchronize_options_with(m_compiler_options);
+
+	// Kernels of the glossy replay shift. The evaluate kernel traces two rays per work item: the shared stack BVH traversal of the spatial reuse kernels
+	for (const std::string& kernel_id : ReSTIRPTRenderPass::get_glossy_replay_kernel_ids())
+	{
+		m_kernels[kernel_id] = std::make_shared<GPUKernel>(this->get_name() + "::" + kernel_id);
+		m_kernels[kernel_id]->set_kernel_file_path(ReSTIRPTRenderPass::KERNEL_FILES.at(kernel_id));
+		m_kernels[kernel_id]->set_kernel_function_name(ReSTIRPTRenderPass::KERNEL_FUNCTION_NAMES.at(kernel_id));
+		m_kernels[kernel_id]->synchronize_options_with(m_compiler_options, GPURenderer::KERNEL_OPTIONS_NOT_SYNCHRONIZED);
+		m_kernels[kernel_id]->get_kernel_options().set_macro_value(GPUKernelCompilerOptions::USE_SHARED_STACK_BVH_TRAVERSAL, KERNEL_OPTION_TRUE);
+		m_kernels[kernel_id]->get_kernel_options().set_macro_value(GPUKernelCompilerOptions::SHARED_STACK_BVH_TRAVERSAL_SIZE, 8);
+	}
 }
 
 std::string ReSTIRPTRenderPass::get_material_family_kernel_id(const std::string& kernel_id, unsigned int family_index)
@@ -478,6 +507,19 @@ bool ReSTIRPTRenderPass::pre_render_compilation_check(std::shared_ptr<HIPRTOroch
 
 			recompiled = true;
 		}
+
+		// The kernels of the glossy replay shift are only compiled with the shift
+		if (m_compiler_options->get_macro_value(GPUKernelCompilerOptions::RESTIR_PT_GLOSSY_REPLAY_SHIFT) == KERNEL_OPTION_TRUE)
+		{
+			for (const std::string& kernel_id : ReSTIRPTRenderPass::get_glossy_replay_kernel_ids())
+			{
+				if (m_kernels[kernel_id]->has_been_compiled())
+					continue;
+
+				m_kernels[kernel_id]->compile(hiprt_orochi_ctx, func_name_sets, use_cache, silent);
+				recompiled = true;
+			}
+		}
 	}
 
 	unsigned int material_family_count = WavefrontRenderPassCommon::get_material_family_count(*m_compiler_options);
@@ -540,6 +582,7 @@ bool ReSTIRPTRenderPass::pre_frame_render_update(float delta_time)
 		render_data_invalidated |= pre_render_update_delta_replay_buffers(render_data, *m_renderer->get_global_compiler_options());
 		// After the delta replay buffers: the multi-sample output keeps a candidate list per level of the shift
 		render_data_invalidated |= pre_render_update_multi_sample_output_buffers(render_data, *m_renderer->get_global_compiler_options());
+		render_data_invalidated |= pre_render_update_glossy_replay_buffers(render_data, *m_renderer->get_global_compiler_options());
 		render_data_invalidated |= pre_render_update_wavefront_buffers();
 
 		// Arbitrary setting this one so that we're sure it's pointing to a valid buffer when all the buffers are resized
@@ -572,9 +615,10 @@ bool ReSTIRPTRenderPass::pre_frame_render_update(float delta_time)
 
 		render_data_invalidated |= m_spmis_data.free();
 		render_data_invalidated |= free_spmis_union_domain_shadow_split_buffer();
-		// The buffers of the delta replay shift and of the multi-sample output are not needed when the render pass is not used
+		// The buffers of the delta replay shift, of the multi-sample output and of the glossy replay shift are not needed when the render pass is not used
 		render_data_invalidated |= pre_render_update_delta_replay_buffers(render_data, *m_renderer->get_global_compiler_options());
 		render_data_invalidated |= pre_render_update_multi_sample_output_buffers(render_data, *m_renderer->get_global_compiler_options());
+		render_data_invalidated |= pre_render_update_glossy_replay_buffers(render_data, *m_renderer->get_global_compiler_options());
 		render_data_invalidated |= free_wavefront_buffers();
 	}
 
@@ -1155,6 +1199,11 @@ void ReSTIRPTRenderPass::launch_spatial_reuse_pass(HIPRTRenderData& render_data,
 			compiler_options.get_macro_value(GPUKernelCompilerOptions::RESTIR_PT_MIS_WEIGHTS_TYPE) ==
 				RESTIR_PT_MIS_WEIGHTS_TYPE_STOCHASTIC_PAIRWISE_MIS_DEFENSIVE)
 		{
+			// Glossy replay shift: the glossy pixels and the lobe-class split of the input, before the delta replay split and the cell build
+			bool glossy_replay = glossy_replay_active(render_data, compiler_options);
+			if (glossy_replay)
+				launch_glossy_replay_split_passes(render_data);
+
 			// Delta replay shift: the mirror G-buffers and the lobe-class split of the input, before the cell build reads the input
 			bool delta_replay = delta_replay_active(render_data, compiler_options);
 			if (delta_replay)
@@ -1170,6 +1219,10 @@ void ReSTIRPTRenderPass::launch_spatial_reuse_pass(HIPRTRenderData& render_data,
 				// Delta replay shift: the same reuse on the mirror G-buffer of every level, with the delta classes of the samples
 				if (delta_replay)
 					launch_delta_replay_level_passes(render_data, compiler_options);
+
+				// Glossy replay shift: the reuse of the glossy class
+				if (glossy_replay)
+					launch_glossy_replay_reuse_passes(render_data);
 			}
 			else
 			{
@@ -1310,9 +1363,10 @@ void ReSTIRPTRenderPass::update_render_data()
 		m_wavefront_common.update_render_data_wavefront_data(render_data, true, *m_compiler_options);
 		render_data.restir_pt_wavefront_data = m_restir_pt_wavefront_data.to_device();
 
-		// After the union domain buffers: the delta replay shift and the multi-sample output only run with the union domain reuse
+		// After the union domain buffers: the delta replay shift, the multi-sample output and the glossy replay shift only run with the union domain reuse
 		update_render_data_delta_replay(render_data);
 		update_render_data_multi_sample_output(render_data);
+		update_render_data_glossy_replay(render_data);
 	}
 	else
 	{
@@ -1326,9 +1380,10 @@ void ReSTIRPTRenderPass::update_render_data()
 
 		render_data.render_settings.restir_pt_settings.spmis_settings.union_domain.shadow_split_buffers = ReSTIRPTSPMISUnionDomainShadowSplitBuffers();
 
-		// The kernels use the delta replay shift and the multi-sample output only with these pointers set
+		// The kernels use the delta replay shift, the multi-sample output and the glossy replay shift only with these pointers set
 		render_data.render_settings.restir_pt_settings.delta_replay.path_levels = nullptr;
 		render_data.render_settings.restir_pt_settings.multi_sample_output		= ReSTIRPTMultiSampleOutputSettings();
+		render_data.render_settings.restir_pt_settings.glossy_replay.inputs		= nullptr;
 
 		// The wavefront data is written by the wavefront render pass when this render pass is not used, see WavefrontRenderPass::update_render_data()
 		render_data.restir_pt_wavefront_data = ReSTIRPTWavefrontDataDevice();
@@ -1374,6 +1429,11 @@ std::map<std::string, std::shared_ptr<GPUKernel>> ReSTIRPTRenderPass::get_all_ke
 	unsigned int material_family_count = WavefrontRenderPassCommon::get_material_family_count(*m_compiler_options);
 	for (const std::string& kernel_id : get_wavefront_kernel_ids(material_family_count))
 		active_kernels[kernel_id] = m_kernels.at(kernel_id);
+
+	// The kernels of the glossy replay shift are only compiled with the shift
+	if (m_compiler_options->get_macro_value(GPUKernelCompilerOptions::RESTIR_PT_GLOSSY_REPLAY_SHIFT) != KERNEL_OPTION_TRUE)
+		for (const std::string& kernel_id : ReSTIRPTRenderPass::get_glossy_replay_kernel_ids())
+			active_kernels.erase(kernel_id);
 
 	return active_kernels;
 }
@@ -1462,6 +1522,15 @@ ReSTIRPTVRAMUsage ReSTIRPTRenderPass::get_VRAM_usage_breakdown() const
 	for (int pass = 0; pass < RESTIR_PT_MULTI_SAMPLE_OUTPUT_PASS_COUNT; pass++)
 		vram_usage.multi_sample_output_buffers += m_multi_sample_output_masks[pass].get_byte_size() + m_multi_sample_output_pixels[pass].get_byte_size() +
 												  m_multi_sample_output_coefficients[pass].get_byte_size();
+
+	vram_usage.glossy_replay_buffers =
+		m_glossy_replay_pixel_parameters.get_byte_size() + m_glossy_replay_bsdf_seeds.get_byte_size() + m_glossy_replay_path_flags.get_byte_size() +
+		m_glossy_replay_own_hits.get_byte_size() + m_glossy_replay_sample_classes.get_byte_size() + m_glossy_replay_inputs.get_byte_size() +
+		m_glossy_replay_tile_glossy_counts.get_byte_size() + m_glossy_replay_tile_glossy_lists.get_byte_size() +
+		m_glossy_replay_tile_donor_counts.get_byte_size() + m_glossy_replay_tile_donor_lists.get_byte_size() + m_glossy_replay_item_pixels.get_byte_size() +
+		m_glossy_replay_item_owners.get_byte_size() + m_glossy_replay_item_targets.get_byte_size() + m_glossy_replay_item_geometries.get_byte_size() +
+		m_glossy_replay_slot_values.get_byte_size() + m_glossy_replay_slot_ucws.get_byte_size() + m_glossy_replay_queue.get_byte_size() +
+		m_glossy_replay_queue_size.get_byte_size() + m_glossy_replay_output_radiance.get_byte_size();
 
 	return vram_usage;
 }

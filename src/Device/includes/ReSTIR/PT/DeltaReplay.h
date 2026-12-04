@@ -17,11 +17,21 @@
 #define RESTIR_PT_DELTA_REPLAY_CANDIDATE_ARGUMENTS(rc_bounce_offset_value, delta_replay_class_value, delta_replay_sample_classes_value)                        \
 	, rc_bounce_offset_value, delta_replay_class_value, delta_replay_sample_classes_value
 
+#if ReSTIR_PT_GlossyReplayShift == KERNEL_OPTION_TRUE
+// Trailing parameters and arguments of the candidate functions of the wavefront initial candidates: the number of delta bounces of the path before the
+// vertex and the class of the candidates of the path (the delta level, or RESTIR_PT_DELTA_REPLAY_CLASS_GLOSSY for a path of the glossy replay shift,
+// GlossyReplay.h), the class of the light candidates of the vertex
+#define RESTIR_PT_DELTA_REPLAY_LEVEL_PARAMETER		 , int delta_replay_level, unsigned int lobe_class
+#define RESTIR_PT_DELTA_REPLAY_LEVEL_ARGUMENT		 , delta_replay_level, lobe_class
+#define RESTIR_PT_DELTA_REPLAY_LIGHT_CANDIDATE_CLASS lobe_class
+#else // #if ReSTIR_PT_GlossyReplayShift == KERNEL_OPTION_TRUE
 // Trailing parameter and argument of the candidate functions of the wavefront initial candidates: the number of delta bounces of the path before the
-// vertex. Nothing without the shift
-#define RESTIR_PT_DELTA_REPLAY_LEVEL_PARAMETER , int delta_replay_level
-#define RESTIR_PT_DELTA_REPLAY_LEVEL_ARGUMENT  , delta_replay_level
-#else // #if RESTIR_PT_DELTA_REPLAY_CODE
+// vertex, which is also the class of the light candidates of the vertex. Nothing without the shift
+#define RESTIR_PT_DELTA_REPLAY_LEVEL_PARAMETER		 , int delta_replay_level
+#define RESTIR_PT_DELTA_REPLAY_LEVEL_ARGUMENT		 , delta_replay_level
+#define RESTIR_PT_DELTA_REPLAY_LIGHT_CANDIDATE_CLASS static_cast<unsigned int>(delta_replay_level)
+#endif // #if ReSTIR_PT_GlossyReplayShift == KERNEL_OPTION_TRUE
+#else  // #if RESTIR_PT_DELTA_REPLAY_CODE
 #define RESTIR_PT_DELTA_REPLAY_CANDIDATE_PARAMETERS
 #define RESTIR_PT_DELTA_REPLAY_CANDIDATE_ARGUMENTS(rc_bounce_offset_value, delta_replay_class_value, delta_replay_sample_classes_value)
 #define RESTIR_PT_DELTA_REPLAY_LEVEL_PARAMETER
@@ -101,6 +111,12 @@ HIPRT_DEVICE HIPRT_INLINE int ReSTIR_PT_delta_replay_levels(const HIPRTRenderDat
  */
 HIPRT_DEVICE HIPRT_INLINE unsigned int* ReSTIR_PT_delta_replay_sample_classes(const HIPRTRenderData& render_data)
 {
+#if ReSTIR_PT_GlossyReplayShift == KERNEL_OPTION_TRUE
+	// The glossy replay shift (GlossyReplay.h) writes the classes of the selected candidates in its own buffer when the delta replay shift does not run
+	if (!ReSTIR_PT_delta_replay_enabled(render_data) && render_data.render_settings.restir_pt_settings.glossy_replay.inputs != nullptr)
+		return render_data.render_settings.restir_pt_settings.glossy_replay.sample_classes;
+#endif // #if ReSTIR_PT_GlossyReplayShift == KERNEL_OPTION_TRUE
+
 	return ReSTIR_PT_delta_replay_enabled(render_data) ? render_data.render_settings.restir_pt_settings.delta_replay.sample_classes : nullptr;
 }
 

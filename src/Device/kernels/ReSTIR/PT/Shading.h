@@ -14,6 +14,7 @@
 #include "Device/includes/PathTracing.h"
 #include "Device/includes/PathTracingDebugViews.h"
 #include "Device/includes/ReSTIR/PT/DeltaReplay.h"
+#include "Device/includes/ReSTIR/PT/GlossyReplayPosterior.h"
 #include "Device/includes/ReSTIR/PT/MultiSampleOutput.h"
 #include "Device/includes/ReSTIR/PT/Reservoir.h"
 #include "Device/includes/ReSTIR/PT/TargetFunction.h"
@@ -132,6 +133,15 @@ GLOBAL_KERNEL_SIGNATURE(void) inline ReSTIR_PT_Shading(HIPRTRenderData render_da
 		if (bsdf_pdf_first_hit > 0.0f)
 			first_hit_throughput = bsdf_first_hit * hippt::abs(hippt::dot(to_light_direction_visible_point, closest_hit_info.shading_normal));
 
+#if ReSTIR_PT_GlossyReplayShift == KERNEL_OPTION_TRUE
+		// Glossy replay shift: at a glossy pixel, the reconnection shift reuse estimates the rough lobe class of the paths of the BSDF type, whose integrand
+		// is the path contribution times the exact rough lobe posterior (GlossyReplay.h)
+		if (bsdf_pdf_first_hit > 0.0f && !resampling_reservoir.sample.di_sample && ReSTIR_PT_glossy_replay_enabled(render_data) &&
+			ReSTIR_PT_glossy_replay_glossy_pixel(render_data, pixel_index))
+			first_hit_throughput *= ReSTIR_PT_glossy_replay_pixel_rough_posterior(render_data, pixel_index, ray_payload.volume_state,
+																				  to_light_direction_visible_point, random_number_generator);
+#endif // #if ReSTIR_PT_GlossyReplayShift == KERNEL_OPTION_TRUE
+
 		ColorRGB32F secondary_hit_throughput = ColorRGB32F(1.0f);
 
 		if (!resampling_reservoir.sample.di_sample)
@@ -186,6 +196,12 @@ GLOBAL_KERNEL_SIGNATURE(void) inline ReSTIR_PT_Shading(HIPRTRenderData render_da
 	if (ReSTIR_PT_delta_replay_enabled(render_data))
 		camera_outgoing_radiance += ReSTIR_PT_delta_replay_shade_pixel(render_data, pixel_index, random_number_generator);
 #endif // #if ReSTIR_PT_DeltaReplayShift == KERNEL_OPTION_TRUE
+
+#if ReSTIR_PT_GlossyReplayShift == KERNEL_OPTION_TRUE
+	// Glossy replay shift: the glossy class of the pixel, whose samples the reservoir above does not hold (GlossyReplay.h)
+	if (ReSTIR_PT_glossy_replay_enabled(render_data) && ReSTIR_PT_glossy_replay_glossy_pixel(render_data, pixel_index))
+		camera_outgoing_radiance += render_data.render_settings.restir_pt_settings.glossy_replay.output_radiance[pixel_index];
+#endif // #if ReSTIR_PT_GlossyReplayShift == KERNEL_OPTION_TRUE
 
 	render_data.store_updated_random_seed(pixel_index, random_number_generator.m_state.seed);
 

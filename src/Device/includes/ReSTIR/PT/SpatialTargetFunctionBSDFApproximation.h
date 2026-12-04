@@ -8,6 +8,7 @@
 
 #include "Device/includes/BSDFs/BSDFDispatcher.h"
 #include "Device/includes/GBufferDevice.h"
+#include "Device/includes/ReSTIR/PT/GlossyReplayPosterior.h"
 #include "Device/includes/ReSTIR/PT/Reservoir.h"
 #include "Device/includes/Sampling.h"
 
@@ -1111,6 +1112,12 @@ HIPRT_DEVICE HIPRT_FORCEINLINE float ReSTIR_PT_target_function_bsdf_approximatio
 	if (decision == RESTIR_PT_TARGET_FUNCTION_BSDF_APPROXIMATION_FALLBACK || !(own_term_value > 0.0f))
 		// The fallback, or a zero cheap value with a known full target function > 0
 		own_term_value = ReSTIR_PT_target_function_bsdf_approximation_fallback_value(sample, own_full_target_function, cosine_term);
+
+#if ReSTIR_PT_GlossyReplayShift == KERNEL_OPTION_TRUE
+	// Glossy replay shift: the rough lobe class integrand at a glossy pixel (GlossyReplayPosterior.h), the same factor as the probes
+	own_term_value *= ReSTIR_PT_glossy_replay_approximation_rough_factor(render_data, sample, pixel_index, packed_shading_normal.get_padding(), shading_point,
+																		 shading_normal, incident_light_direction);
+#endif // #if ReSTIR_PT_GlossyReplayShift == KERNEL_OPTION_TRUE
 
 	return own_term_value;
 #endif // #if BSDFKernelModel == BSDF_LAMBERTIAN

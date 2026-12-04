@@ -243,6 +243,13 @@ HIPRT_HOST_DEVICE HIPRT_FORCEINLINE float ReSTIR_PT_evaluate_target_function_at_
 			}
 		}
 
+#if ReSTIR_PT_GlossyReplayShift == KERNEL_OPTION_TRUE
+		// Glossy replay shift: the rough lobe class integrand at a glossy pixel (GlossyReplayPosterior.h), the same factor as the own terms
+		approximation_value *=
+			ReSTIR_PT_glossy_replay_approximation_rough_factor(render_data, sample, surface_pixel_index, surface_packed_shading_normal.get_padding(),
+															   surface_shading_point, surface_shading_normal, incident_light_direction);
+#endif // #if ReSTIR_PT_GlossyReplayShift == KERNEL_OPTION_TRUE
+
 		if (approximation_value <= 0.0f)
 			// Zero whatever the visibility
 			return 0.0f;

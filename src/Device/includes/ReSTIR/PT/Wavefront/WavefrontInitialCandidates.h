@@ -11,6 +11,7 @@
 #include "Device/includes/LightSampling/Envmap.h"
 #include "Device/includes/LightSampling/NEEEstimators.h"
 #include "Device/includes/ReSTIR/PT/DeltaReplay.h"
+#include "Device/includes/ReSTIR/PT/GlossyReplay.h"
 #include "Device/includes/ReSTIR/PT/InitialCandidatesUtils.h"
 #include "Device/includes/ReSTIR/PT/Reservoir.h"
 #include "Device/includes/ReSTIR/PT/TargetFunction.h"
@@ -60,7 +61,7 @@ using ReSTIRPTWavefrontKernelMaterial =
  * is the probability that the light candidates of the vertex sample the envmap, 1 when the envmap has its own light candidate.
  *
  * With the delta replay shift, 'delta_replay_level' is the number of delta bounces of the path before this vertex, which is also the class of the
- * candidates of the vertex (RESTIR_PT_DELTA_REPLAY_LEVEL_PARAMETER)
+ * candidates of the vertex. With the glossy replay shift, 'lobe_class' is the class of the candidates of the path (RESTIR_PT_DELTA_REPLAY_LEVEL_PARAMETER)
  */
 template <typename MaterialType>
 HIPRT_DEVICE void ReSTIR_PT_wavefront_add_learning_to_cluster_envmap_light_candidate(
@@ -139,7 +140,7 @@ HIPRT_DEVICE void ReSTIR_PT_wavefront_add_learning_to_cluster_envmap_light_candi
 									bsdf_throughput, BSDFIncidentLightInfo::NO_INFO, path_unweighted_throughput_up_to_rc_vertex,
 									path_weighted_throughput_after_rc_vertex, weight, restir_pt_initial_reservoir, restir_pt_initial_sample,
 									random_number_generator, x,
-									y RESTIR_PT_DELTA_REPLAY_CANDIDATE_ARGUMENTS(delta_replay_level, static_cast<unsigned int>(delta_replay_level),
+									y RESTIR_PT_DELTA_REPLAY_CANDIDATE_ARGUMENTS(delta_replay_level, RESTIR_PT_DELTA_REPLAY_LIGHT_CANDIDATE_CLASS,
 																				 ReSTIR_PT_delta_replay_sample_classes(render_data)));
 
 			ColorRGB32F learning_estimator							 = envmap_emission * bsdf_throughput / solid_angle_pdf * light_candidate_mis_weight;
@@ -161,7 +162,7 @@ HIPRT_DEVICE void ReSTIR_PT_wavefront_add_learning_to_cluster_envmap_light_candi
  * vertex sample that technique: 1 for LEARNING_TO_CLUSTER_LIGHT_CANDIDATE_LIGHTCUT, whose lightcut holds every light.
  *
  * With the delta replay shift, 'delta_replay_level' is the number of delta bounces of the path before this vertex, which is also the class of the
- * candidates of the vertex (RESTIR_PT_DELTA_REPLAY_LEVEL_PARAMETER)
+ * candidates of the vertex. With the glossy replay shift, 'lobe_class' is the class of the candidates of the path (RESTIR_PT_DELTA_REPLAY_LEVEL_PARAMETER)
  */
 template <typename MaterialType>
 HIPRT_DEVICE void ReSTIR_PT_wavefront_add_learning_to_cluster_light_candidate(HIPRTRenderData& render_data,
@@ -311,7 +312,7 @@ HIPRT_DEVICE void ReSTIR_PT_wavefront_add_learning_to_cluster_light_candidate(HI
 											BSDFIncidentLightInfo::NO_INFO, path_unweighted_throughput_up_to_rc_vertex,
 											path_weighted_throughput_after_rc_vertex, weight, restir_pt_initial_reservoir, restir_pt_initial_sample,
 											random_number_generator, x,
-											y RESTIR_PT_DELTA_REPLAY_CANDIDATE_ARGUMENTS(delta_replay_level, static_cast<unsigned int>(delta_replay_level),
+											y RESTIR_PT_DELTA_REPLAY_CANDIDATE_ARGUMENTS(delta_replay_level, RESTIR_PT_DELTA_REPLAY_LIGHT_CANDIDATE_CLASS,
 																						 ReSTIR_PT_delta_replay_sample_classes(render_data)));
 
 					ColorRGB32F learning_estimator				 = light_sample.emission * bsdf_throughput / solid_angle_pdf * light_candidate_mis_weight;
@@ -334,8 +335,8 @@ HIPRT_DEVICE void ReSTIR_PT_wavefront_add_learning_to_cluster_light_candidate(HI
  * Light candidates of the current vertex.
  *
  * 'bounce' is the bounce of the vertex: a compile-time 0 for the primary hit, see ReSTIR_PT_wavefront_shade_path(). With the delta replay shift,
- * 'delta_replay_level' is the number of delta bounces of the path before this vertex, which is also the class of the candidates of the vertex
- * (RESTIR_PT_DELTA_REPLAY_LEVEL_PARAMETER)
+ * 'delta_replay_level' is the number of delta bounces of the path before this vertex, which is also the class of the candidates of the vertex. With the
+ * glossy replay shift, 'lobe_class' is the class of the candidates of the path (RESTIR_PT_DELTA_REPLAY_LEVEL_PARAMETER)
  */
 template <typename MaterialType>
 HIPRT_DEVICE void ReSTIR_PT_wavefront_stream_NEE(HIPRTRenderData& render_data,
@@ -581,7 +582,10 @@ HIPRT_DEVICE void ReSTIR_PT_wavefront_rc_vertex_fill_information(const HIPRTRend
  *
  * With the delta replay shift, 'delta_replay_level' is the number of delta bounces of the path before the vertex found by the BSDF sample
  * (RESTIR_PT_DELTA_REPLAY_LEVEL_PARAMETER). When the BSDF sample was itself the last of these delta bounces, the candidate ends the delta chain: its class
- * is the exact one. The class of the other candidates is 'delta_replay_level'
+ * is the exact one. The class of the other candidates is 'delta_replay_level'.
+ *
+ * With the glossy replay shift, 'lobe_class' is the class of the candidates of the path: RESTIR_PT_DELTA_REPLAY_CLASS_GLOSSY for a path that took the glossy
+ * specular lobe at its primary hit (GlossyReplay.h, 'delta_replay_level' is then 1)
  */
 HIPRT_DEVICE void ReSTIR_PT_wavefront_do_deferred_NEE_MIS(HIPRTRenderData& render_data,
 														  bool intersection_found,
@@ -609,6 +613,13 @@ HIPRT_DEVICE void ReSTIR_PT_wavefront_do_deferred_NEE_MIS(HIPRTRenderData& rende
 	int rc_bounce_offset			   = delta_chain_end ? 0 : delta_replay_level;
 	unsigned int delta_replay_class	   = delta_chain_end ? RESTIR_PT_DELTA_REPLAY_CLASS_EXACT : static_cast<unsigned int>(delta_replay_level);
 	unsigned int* delta_replay_classes = ReSTIR_PT_delta_replay_sample_classes(render_data);
+
+#if ReSTIR_PT_GlossyReplayShift == KERNEL_OPTION_TRUE
+	// The candidate found by the glossy BSDF sample of the primary hit has two vertices: it stays in the class of the reconnection shift reuse. The later
+	// ones are of the glossy class
+	if (lobe_class == RESTIR_PT_DELTA_REPLAY_CLASS_GLOSSY)
+		delta_replay_class = delta_chain_end ? RESTIR_PT_DELTA_REPLAY_CLASS_CONTINUOUS : RESTIR_PT_DELTA_REPLAY_CLASS_GLOSSY;
+#endif // #if ReSTIR_PT_GlossyReplayShift == KERNEL_OPTION_TRUE
 #endif // #if RESTIR_PT_DELTA_REPLAY_CODE
 
 	float bsdf_sample_pdf = nee_deferred_MIS_context.last_bsdf_sample_pdf;
@@ -867,6 +878,13 @@ HIPRT_DEVICE void ReSTIR_PT_wavefront_shade_path(HIPRTRenderData& render_data,
 	bool delta_replay = ReSTIR_PT_delta_replay_enabled(render_data);
 	// Number of perfectly smooth reflection bounces of the path before this vertex (DeltaReplay.h): the reconnection bounces of the path are shifted by it
 	int delta_replay_level = 0;
+
+#if ReSTIR_PT_GlossyReplayShift == KERNEL_OPTION_TRUE
+	bool glossy_replay = ReSTIR_PT_glossy_replay_enabled(render_data);
+	// The path took the glossy specular lobe at its primary hit (GlossyReplay.h): its reconnection bounces are shifted by one, as a delta level 1, and its
+	// candidates of at least three vertices are of the glossy class. Kept out of the delta levels of the delta replay shift
+	bool glossy_path = false;
+#endif // #if ReSTIR_PT_GlossyReplayShift == KERNEL_OPTION_TRUE
 #endif // #if RESTIR_PT_DELTA_REPLAY_CODE
 
 	if constexpr (initialize_primary_path)
@@ -941,6 +959,17 @@ HIPRT_DEVICE void ReSTIR_PT_wavefront_shade_path(HIPRTRenderData& render_data,
 #if RESTIR_PT_DELTA_REPLAY_CODE
 		if (delta_replay)
 			delta_replay_level = static_cast<int>(render_data.render_settings.restir_pt_settings.delta_replay.path_levels[pixel_index]);
+
+#if ReSTIR_PT_GlossyReplayShift == KERNEL_OPTION_TRUE
+		if (glossy_replay && render_data.render_settings.restir_pt_settings.glossy_replay.path_flags[pixel_index] != 0u)
+		{
+			glossy_path		   = true;
+			delta_replay_level = 1;
+		}
+
+		// Class of the candidates of the path
+		unsigned int lobe_class = glossy_path ? RESTIR_PT_DELTA_REPLAY_CLASS_GLOSSY : static_cast<unsigned int>(delta_replay_level);
+#endif // #if ReSTIR_PT_GlossyReplayShift == KERNEL_OPTION_TRUE
 #endif // #if RESTIR_PT_DELTA_REPLAY_CODE
 
 		int material_index = render_data.buffers.material_indices[closest_hit_info.primitive_index];
@@ -989,8 +1018,32 @@ HIPRT_DEVICE void ReSTIR_PT_wavefront_shade_path(HIPRTRenderData& render_data,
 
 #if RESTIR_PT_DELTA_REPLAY_CODE
 	// The vertex found by the last delta bounce of the path is the mirror point of the pixel at that level (DeltaReplay.h)
+#if ReSTIR_PT_GlossyReplayShift == KERNEL_OPTION_TRUE
+	// A path of the glossy replay shift has no delta bounce: its level 1 is its reconnection offset
+	if (!initialize_primary_path && delta_replay && delta_replay_level > 0 && bounce == delta_replay_level && !glossy_path)
+#else
 	if (!initialize_primary_path && delta_replay && delta_replay_level > 0 && bounce == delta_replay_level)
+#endif // #if ReSTIR_PT_GlossyReplayShift == KERNEL_OPTION_TRUE
 		ReSTIR_PT_delta_replay_store_own_hit(render_data, pixel_index, delta_replay_level, closest_hit_info);
+
+#if ReSTIR_PT_GlossyReplayShift == KERNEL_OPTION_TRUE
+	// The vertex found by the glossy BSDF sample of the primary hit: x2 of the glossy samples of the pixel (GlossyReplay.h)
+	if (!initialize_primary_path && glossy_path && bounce == 1)
+	{
+		ReSTIRPTDeltaReplayOwnHit own_hit;
+		own_hit.position		= closest_hit_info.inter_point;
+		own_hit.primitive_index = closest_hit_info.primitive_index;
+		own_hit.texcoords		= closest_hit_info.texcoords;
+		own_hit.shading_normal.pack(closest_hit_info.shading_normal);
+		own_hit.geometric_normal.pack(closest_hit_info.geometric_normal);
+		own_hit.geometry_backfacing = closest_hit_info.geometry_backfacing;
+
+		render_data.render_settings.restir_pt_settings.glossy_replay.own_hits[pixel_index] = own_hit;
+	}
+
+	// Class of the candidates of the path at this vertex
+	unsigned int lobe_class = glossy_path ? RESTIR_PT_DELTA_REPLAY_CLASS_GLOSSY : static_cast<unsigned int>(delta_replay_level);
+#endif // #if ReSTIR_PT_GlossyReplayShift == KERNEL_OPTION_TRUE
 #endif // #if RESTIR_PT_DELTA_REPLAY_CODE
 
 #if DirectLightNEEEstimator == LSS_LEARNING_TO_CLUSTER_MIS
@@ -1004,6 +1057,11 @@ HIPRT_DEVICE void ReSTIR_PT_wavefront_shade_path(HIPRTRenderData& render_data,
 	// A compile-time choice for the same reason as the bounce above: the secondary kernels have no primary hit branch
 	unsigned int primary_gbuffer_path_index = initialize_primary_path ? pixel_index : NEE_DEFERRED_INVALID_PATH_INDEX;
 
+#if ReSTIR_PT_GlossyReplayShift == KERNEL_OPTION_TRUE
+	// The state of the generator of the BSDF sample: the random numbers that the glossy replay shift replays at other pixels
+	unsigned int glossy_bsdf_seed = random_number_generator.m_state.seed;
+#endif // #if ReSTIR_PT_GlossyReplayShift == KERNEL_OPTION_TRUE
+
 	pending_throughput = ReSTIR_PT_wavefront_compute_next_indirect_bounce(render_data, ray_payload, closest_hit_info, -ray.direction,
 																		  surface_transport_metadata.dispersion_scale, ray, random_number_generator,
 																		  incident_light_info, bsdf_pdf, nee_deferred_MIS_context, primary_gbuffer_path_index);
@@ -1014,7 +1072,11 @@ HIPRT_DEVICE void ReSTIR_PT_wavefront_shade_path(HIPRTRenderData& render_data,
 
 	// A perfectly smooth reflection sample at the first vertex after the delta bounces of the path adds a delta bounce, up to the number of levels
 	if (delta_replay && bounce == delta_replay_level && delta_replay_level < ReSTIR_PT_delta_replay_levels(render_data) && bsdf_pdf > 0.0f &&
+#if ReSTIR_PT_GlossyReplayShift == KERNEL_OPTION_TRUE
+		is_perfectly_smooth_reflection_sampled(ray_payload.material, incident_light_info) && !glossy_path)
+#else
 		is_perfectly_smooth_reflection_sampled(ray_payload.material, incident_light_info))
+#endif // #if ReSTIR_PT_GlossyReplayShift == KERNEL_OPTION_TRUE
 		delta_replay_level++;
 #endif // #if RESTIR_PT_DELTA_REPLAY_CODE
 
@@ -1084,6 +1146,23 @@ HIPRT_DEVICE void ReSTIR_PT_wavefront_shade_path(HIPRTRenderData& render_data,
 	// candidate has its class written this frame, a pixel without has an empty reservoir. The own hits are cleared by the mirror passes once read
 	if (delta_replay && (initialize_primary_path || delta_replay_level != delta_replay_level_before_bounce))
 		render_data.render_settings.restir_pt_settings.delta_replay.path_levels[pixel_index] = static_cast<unsigned int>(delta_replay_level);
+
+#if ReSTIR_PT_GlossyReplayShift == KERNEL_OPTION_TRUE
+	// The BSDF sample of the primary hit took the glossy specular lobe: a path of the glossy replay shift (GlossyReplay.h). Decided after the delta level
+	// is stored: the glossy path keeps the delta level 0 of the delta replay shift, its reconnection offset comes from its own flag
+	if constexpr (initialize_primary_path)
+	{
+		if (glossy_replay)
+		{
+			bool glossy_sample = bsdf_pdf > 0.0f && incident_light_info == BSDFIncidentLightInfo::LIGHT_DIRECTION_SAMPLED_FROM_SPECULAR_LOBE &&
+								 ReSTIR_PT_glossy_replay_glossy_material(render_data, ray_payload.material);
+			if (glossy_sample)
+				render_data.render_settings.restir_pt_settings.glossy_replay.bsdf_seeds[pixel_index] = glossy_bsdf_seed;
+
+			render_data.render_settings.restir_pt_settings.glossy_replay.path_flags[pixel_index] = glossy_sample ? 1u : 0u;
+		}
+	}
+#endif // #if ReSTIR_PT_GlossyReplayShift == KERNEL_OPTION_TRUE
 #endif // #if RESTIR_PT_DELTA_REPLAY_CODE
 
 	restir_pt_wavefront_data.path_unweighted_throughputs_up_to_rc_vertex[pixel_index] = path_unweighted_throughput_up_to_rc_vertex;
@@ -1149,6 +1228,16 @@ HIPRT_DEVICE void ReSTIR_PT_wavefront_complete_path(HIPRTRenderData& render_data
 	int delta_replay_level = 0;
 	if (ReSTIR_PT_delta_replay_enabled(render_data))
 		delta_replay_level = static_cast<int>(render_data.render_settings.restir_pt_settings.delta_replay.path_levels[pixel_index]);
+
+#if ReSTIR_PT_GlossyReplayShift == KERNEL_OPTION_TRUE
+	// A path of the glossy replay shift (GlossyReplay.h): reconnection offset 1
+	unsigned int lobe_class = static_cast<unsigned int>(delta_replay_level);
+	if (ReSTIR_PT_glossy_replay_enabled(render_data) && render_data.render_settings.restir_pt_settings.glossy_replay.path_flags[pixel_index] != 0u)
+	{
+		delta_replay_level = 1;
+		lobe_class		   = RESTIR_PT_DELTA_REPLAY_CLASS_GLOSSY;
+	}
+#endif // #if ReSTIR_PT_GlossyReplayShift == KERNEL_OPTION_TRUE
 #endif // #if RESTIR_PT_DELTA_REPLAY_CODE
 
 	ReSTIR_PT_wavefront_do_deferred_NEE_MIS(render_data, intersection_found, ray.direction, ray_payload.bounce, hit_emission,
