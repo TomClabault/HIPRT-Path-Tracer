@@ -1052,6 +1052,11 @@ HIPRT_DEVICE void ReSTIR_PT_wavefront_shade_path(HIPRTRenderData& render_data,
 								   nee_deferred_MIS_context, random_number_generator, x, y RESTIR_PT_DELTA_REPLAY_LEVEL_ARGUMENT);
 #endif // #if DirectLightNEEEstimator == LSS_LEARNING_TO_CLUSTER_MIS
 
+	// The per-pixel buffers written below are addressed from a copy of the pixel index hidden from the optimizer. Addressed from 'pixel_index', they
+	// would reuse the addresses computed for the loads at the top of the function, each kept in two registers across the light candidates above,
+	// where the register count of the kernel peaks, so this helps not carry useless pointers that are super to recompute in registers accross the NEE call
+	unsigned int store_pixel_index = hippt::hide_from_optimizer(pixel_index);
+
 	float bsdf_pdf;
 	BSDFIncidentLightInfo incident_light_info;
 	// A compile-time choice for the same reason as the bounce above: the secondary kernels have no primary hit branch
@@ -1145,7 +1150,7 @@ HIPRT_DEVICE void ReSTIR_PT_wavefront_shade_path(HIPRTRenderData& render_data,
 	// Written by the primary hit, then only when a delta bounce raises it. The class of the selected candidate needs no reset: a pixel with a selected
 	// candidate has its class written this frame, a pixel without has an empty reservoir. The own hits are cleared by the mirror passes once read
 	if (delta_replay && (initialize_primary_path || delta_replay_level != delta_replay_level_before_bounce))
-		render_data.render_settings.restir_pt_settings.delta_replay.path_levels[pixel_index] = static_cast<unsigned int>(delta_replay_level);
+		render_data.render_settings.restir_pt_settings.delta_replay.path_levels[store_pixel_index] = static_cast<unsigned int>(delta_replay_level);
 
 #if ReSTIR_PT_GlossyReplayShift == KERNEL_OPTION_TRUE
 	// The BSDF sample of the primary hit took the glossy specular lobe: a path of the glossy replay shift (GlossyReplay.h). Decided after the delta level
@@ -1160,23 +1165,23 @@ HIPRT_DEVICE void ReSTIR_PT_wavefront_shade_path(HIPRTRenderData& render_data,
 		{
 			bool glossy_sample = bsdf_pdf > 0.0f && incident_light_info == BSDFIncidentLightInfo::LIGHT_DIRECTION_SAMPLED_FROM_SPECULAR_LOBE &&
 								 ReSTIR_PT_glossy_replay_glossy_material(render_data, ray_payload.material) &&
-								 ReSTIR_PT_glossy_replay_glossy_pixel(render_data, pixel_index);
+								 ReSTIR_PT_glossy_replay_glossy_pixel(render_data, store_pixel_index);
 			if (glossy_sample)
-				render_data.render_settings.restir_pt_settings.glossy_replay.bsdf_seeds[pixel_index] = glossy_bsdf_seed;
+				render_data.render_settings.restir_pt_settings.glossy_replay.bsdf_seeds[store_pixel_index] = glossy_bsdf_seed;
 
-			render_data.render_settings.restir_pt_settings.glossy_replay.path_flags[pixel_index] = glossy_sample ? 1u : 0u;
+			render_data.render_settings.restir_pt_settings.glossy_replay.path_flags[store_pixel_index] = glossy_sample ? 1u : 0u;
 		}
 	}
 #endif // #if ReSTIR_PT_GlossyReplayShift == KERNEL_OPTION_TRUE
 #endif // #if RESTIR_PT_DELTA_REPLAY_CODE
 
-	restir_pt_wavefront_data.path_unweighted_throughputs_up_to_rc_vertex[pixel_index] = path_unweighted_throughput_up_to_rc_vertex;
-	restir_pt_wavefront_data.path_weighted_throughputs_after_rc_vertex[pixel_index]	  = path_weighted_throughput_after_rc_vertex;
-	restir_pt_wavefront_data.path_pending_throughputs[pixel_index]					  = pending_throughput;
-	restir_pt_wavefront_data.path_reservoir_weight_sums[pixel_index]				  = restir_pt_initial_reservoir.weight_sum;
-	restir_pt_wavefront_data.path_ray_directions[pixel_index]						  = ray.direction;
+	restir_pt_wavefront_data.path_unweighted_throughputs_up_to_rc_vertex[store_pixel_index] = path_unweighted_throughput_up_to_rc_vertex;
+	restir_pt_wavefront_data.path_weighted_throughputs_after_rc_vertex[store_pixel_index]	= path_weighted_throughput_after_rc_vertex;
+	restir_pt_wavefront_data.path_pending_throughputs[store_pixel_index]					= pending_throughput;
+	restir_pt_wavefront_data.path_reservoir_weight_sums[store_pixel_index]					= restir_pt_initial_reservoir.weight_sum;
+	restir_pt_wavefront_data.path_ray_directions[store_pixel_index]							= ray.direction;
 
-	wavefront_queue_path_for_tracing(render_data, pixel_index, ray_payload, ray, closest_hit_info, nee_deferred_MIS_context, random_number_generator,
+	wavefront_queue_path_for_tracing(render_data, store_pixel_index, ray_payload, ray, closest_hit_info, nee_deferred_MIS_context, random_number_generator,
 									 terminal_path);
 }
 
