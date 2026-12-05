@@ -44,7 +44,11 @@ bool ReSTIRPTRenderPass::glossy_replay_active(const HIPRTRenderData& render_data
 	// The shift reads the classes of the selected candidates and the wavefront state of one path tree per pixel
 	bool one_path_tree = compiler_options.get_macro_value(GPUKernelCompilerOptions::RESTIR_PT_INITIAL_PATH_TREES_COUNT) == 1;
 
-	return m_glossy_replay_pixel_count == pixel_count && one_path_tree && glossy_replay_buffers_needed(render_data, compiler_options) &&
+	// Switched off by the automatic switch until the next reset
+	bool auto_off = render_data.render_settings.restir_pt_settings.glossy_replay.auto_minimum_donor_share > 0.0f &&
+					m_glossy_replay_auto_state == GlossyReplayAutoState::OFF;
+
+	return !auto_off && m_glossy_replay_pixel_count == pixel_count && one_path_tree && glossy_replay_buffers_needed(render_data, compiler_options) &&
 		   use_spmis_union_domain_kernels(render_data, compiler_options);
 }
 
