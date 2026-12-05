@@ -37,6 +37,8 @@ struct ReSTIRPTSPMISUnionDomainSettings
 	//
 	// A candidate costs no ray: 32 candidates with a visibility pool of 5 and 2 canonical groups measured faster and at least as good as 16 candidates
 	// with a pool of 6 and 3 canonical groups
+	//
+	// budget_switch_total_neighbor_budget replaces it on the scenes where the automatic switch below picks it
 	int total_neighbor_budget = 32;
 	// The neighbors are taken among the visible candidates of ONE pool of visibility_pool_size candidates for the pixel (one shadow ray each, whatever
 	// neighbor_count), see the neighbor selection of SpatialSPMISUnionDomain.h. Clamped to [1, RESTIR_PT_SPMIS_UNION_DOMAIN_MAX_VISIBILITY_POOL_SIZE]

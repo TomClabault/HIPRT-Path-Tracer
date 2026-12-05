@@ -571,7 +571,10 @@ HIPRT_DEVICE HIPRT_FORCEINLINE bool spmis_union_domain_select_pool_candidates(co
 	if (domain.non_zero_count == 0 || domain.importance_sum <= 0.0f)
 		return false;
 
-	int total_neighbor_budget = hippt::max(1, union_domain_settings.total_neighbor_budget);
+	// The automatic switch of the neighbor budget replaces the setting on the scenes where it picked its own budget, until the next reset
+	int total_neighbor_budget = union_domain_settings.switched_total_neighbor_budget > 0 ? union_domain_settings.switched_total_neighbor_budget
+																						 : union_domain_settings.total_neighbor_budget;
+	total_neighbor_budget	  = hippt::max(1, total_neighbor_budget);
 	bool exact				  = domain.non_zero_count <= static_cast<unsigned int>(total_neighbor_budget);
 
 	// Center BSDF of the selection target, set up once for all the candidates
