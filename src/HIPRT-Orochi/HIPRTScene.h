@@ -16,6 +16,9 @@
 #include "hiprt/hiprt.h"
 #include "Orochi/Orochi.h"
 
+#include <algorithm>
+#include <vector>
+
 extern ImGuiLogger g_imgui_logger;
 
 struct HIPRTGeometry
@@ -29,6 +32,12 @@ struct HIPRTGeometry
 		{
 			GPUMemoryTracker::unregister_allocation(m_mesh.triangleIndices);
 			OROCHI_CHECK_ERROR(oroFree(reinterpret_cast<oroDeviceptr>(m_mesh.triangleIndices)));
+		}
+
+		if (m_mesh.trianglePairIndices)
+		{
+			GPUMemoryTracker::unregister_allocation(m_mesh.trianglePairIndices);
+			OROCHI_CHECK_ERROR(oroFree(reinterpret_cast<oroDeviceptr>(m_mesh.trianglePairIndices)));
 		}
 
 		if (m_mesh.vertices && m_allow_free_mesh_vertices)
@@ -64,6 +73,157 @@ struct HIPRTGeometry
 		GPUMemoryTracker::register_allocation(m_mesh.triangleIndices, triangle_count * sizeof(int3_t));
 		OROCHI_CHECK_ERROR(oroMemcpy(reinterpret_cast<oroDeviceptr>(m_mesh.triangleIndices), triangles_indices.data(), triangle_count * sizeof(int3_t),
 									 oroMemcpyHostToDevice));
+
+		if (triangle_count == 0)
+			return;
+
+		// Two triangle indices per BVH leaf, see compute_triangle_pairs()
+		std::vector<unsigned int> triangle_pairs = compute_triangle_pairs(triangles_indices);
+		size_t triangle_pairs_size				 = triangle_pairs.size() * sizeof(unsigned int);
+
+		m_mesh.trianglePairCount = triangle_pairs.size() / 2;
+		OROCHI_CHECK_ERROR(oroMalloc(reinterpret_cast<oroDeviceptr*>(&m_mesh.trianglePairIndices), triangle_pairs_size));
+		GPUMemoryTracker::register_allocation(m_mesh.trianglePairIndices, triangle_pairs_size);
+		OROCHI_CHECK_ERROR(
+			oroMemcpy(reinterpret_cast<oroDeviceptr>(m_mesh.trianglePairIndices), triangle_pairs.data(), triangle_pairs_size, oroMemcpyHostToDevice));
+
+		// Each leaf holds one or two triangles: the leaves that hold two are the triangle count minus the leaf count
+		unsigned int paired_triangle_count = 2 * (triangle_count - m_mesh.trianglePairCount);
+		g_imgui_logger.add_line(ImGuiLoggerSeverity::IMGUI_LOGGER_INFO, "BVH triangle pairing: %u of %d triangles paired", paired_triangle_count,
+								triangle_count);
+	}
+
+	/**
+	 * Pairs the triangles that share an edge: HIPRT stores the two triangles of a pair in one BVH leaf, so a ray
+	 * that reaches these triangles visits one leaf instead of two.
+	 *
+	 * Without pairs given, HIPRT pairs the triangles itself but only looks for the partner of a triangle among the
+	 * 32 triangles around it in the index buffer: in an index buffer whose triangle order does not keep the neighbors of
+	 * a triangle close (vertex-cache-optimized meshes for example), most triangles find no partner and stay alone in
+	 * their leaf. The pairing below searches the whole mesh, whatever the triangle order.
+	 *
+	 * Returns two triangle indices per BVH leaf, in the layout of 'hiprtTriangleMeshPrimitive::trianglePairIndices':
+	 * (triangle, partner) for a pair, (triangle, triangle) for a triangle without a partner
+	 */
+	static std::vector<unsigned int> compute_triangle_pairs(const std::vector<int>& triangles_indices)
+	{
+		unsigned int triangle_count = triangles_indices.size() / 3;
+
+		unsigned int vertex_count = 0;
+		for (int vertex_index : triangles_indices)
+			vertex_count = std::max(vertex_count, static_cast<unsigned int>(vertex_index) + 1);
+
+		// Triangles around each vertex, in compressed rows: the triangles around the vertex 'v' are
+		// vertex_triangles[vertex_triangles_offsets[v]] to vertex_triangles[vertex_triangles_offsets[v + 1] - 1]
+		std::vector<unsigned int> vertex_triangles_offsets(vertex_count + 1, 0);
+		for (int vertex_index : triangles_indices)
+			vertex_triangles_offsets[vertex_index + 1]++;
+
+		for (unsigned int vertex_index = 0; vertex_index < vertex_count; vertex_index++)
+			vertex_triangles_offsets[vertex_index + 1] += vertex_triangles_offsets[vertex_index];
+
+		std::vector<unsigned int> vertex_triangles(triangles_indices.size());
+		std::vector<unsigned int> vertex_triangles_write_positions(vertex_triangles_offsets.begin(), vertex_triangles_offsets.end() - 1);
+		for (unsigned int corner_index = 0; corner_index < triangles_indices.size(); corner_index++)
+			vertex_triangles[vertex_triangles_write_positions[triangles_indices[corner_index]]++] = corner_index / 3;
+
+		std::vector<unsigned char> triangle_has_leaf(triangle_count, 0);
+		std::vector<unsigned int> triangle_pairs;
+		triangle_pairs.reserve(triangle_count * 2);
+
+		// Greedy pairing in triangle order: when a triangle is reached, every triangle before it already
+		// has its leaf, so its partner is always a triangle after it
+		for (unsigned int triangle_index = 0; triangle_index < triangle_count; triangle_index++)
+		{
+			if (triangle_has_leaf[triangle_index])
+				continue;
+
+			triangle_has_leaf[triangle_index] = 1;
+
+			unsigned int partner_index =
+				find_triangle_partner(triangles_indices, vertex_triangles_offsets, vertex_triangles, triangle_has_leaf, triangle_index);
+			triangle_has_leaf[partner_index] = 1;
+
+			triangle_pairs.push_back(triangle_index);
+			triangle_pairs.push_back(partner_index);
+		}
+
+		return triangle_pairs;
+	}
+
+	/**
+	 * Returns the triangle with the smallest index among the triangles without a BVH leaf that share an edge with the
+	 * triangle 'triangle_index', or 'triangle_index' itself if there is none. The smallest index keeps the pairs of an
+	 * index buffer that already stores the two triangles of a quad one after the other.
+	 *
+	 * The partner must share exactly two vertex indices: HIPRT builds the pair from the four distinct vertices of
+	 * the two triangles (see 'tryPairTriangles()' in HIPRT), so degenerate triangles (a vertex index repeated) and
+	 * duplicated triangles (three shared vertex indices) are never paired
+	 */
+	static unsigned int find_triangle_partner(const std::vector<int>& triangles_indices,
+											  const std::vector<unsigned int>& vertex_triangles_offsets,
+											  const std::vector<unsigned int>& vertex_triangles,
+											  const std::vector<unsigned char>& triangle_has_leaf,
+											  unsigned int triangle_index)
+	{
+		if (is_triangle_degenerate(triangles_indices, triangle_index))
+			return triangle_index;
+
+		unsigned int partner_index = triangle_index;
+
+		// A triangle that shares an edge holds two of the three vertices of the triangle, so at least
+		// one of its first two vertices: the triangles around the third vertex are not needed
+		for (unsigned int corner = 0; corner < 2; corner++)
+		{
+			int corner_vertex_index = triangles_indices[triangle_index * 3 + corner];
+			for (unsigned int neighbor_position = vertex_triangles_offsets[corner_vertex_index];
+				 neighbor_position < vertex_triangles_offsets[corner_vertex_index + 1]; neighbor_position++)
+			{
+				unsigned int neighbor_index = vertex_triangles[neighbor_position];
+				if (triangle_has_leaf[neighbor_index])
+					continue;
+
+				if (count_shared_vertex_indices(triangles_indices, triangle_index, neighbor_index) == 2 &&
+					!is_triangle_degenerate(triangles_indices, neighbor_index))
+				{
+					// The triangles around a vertex are stored by increasing index: the first candidate
+					// is the smallest one around this vertex
+					if (partner_index == triangle_index || neighbor_index < partner_index)
+						partner_index = neighbor_index;
+
+					break;
+				}
+			}
+		}
+
+		return partner_index;
+	}
+
+	/**
+	 * Returns how many vertex indices of the triangle 'triangle_index' are also vertex indices of the triangle 'other_triangle_index'
+	 */
+	static unsigned int count_shared_vertex_indices(const std::vector<int>& triangles_indices, unsigned int triangle_index, unsigned int other_triangle_index)
+	{
+		unsigned int shared_count = 0;
+
+		for (unsigned int corner = 0; corner < 3; corner++)
+		{
+			int vertex_index = triangles_indices[triangle_index * 3 + corner];
+			if (vertex_index == triangles_indices[other_triangle_index * 3 + 0] || vertex_index == triangles_indices[other_triangle_index * 3 + 1] ||
+				vertex_index == triangles_indices[other_triangle_index * 3 + 2])
+				shared_count++;
+		}
+
+		return shared_count;
+	}
+
+	static bool is_triangle_degenerate(const std::vector<int>& triangles_indices, unsigned int triangle_index)
+	{
+		int vertex_A_index = triangles_indices[triangle_index * 3 + 0];
+		int vertex_B_index = triangles_indices[triangle_index * 3 + 1];
+		int vertex_C_index = triangles_indices[triangle_index * 3 + 2];
+
+		return vertex_A_index == vertex_B_index || vertex_B_index == vertex_C_index || vertex_C_index == vertex_A_index;
 	}
 
 	std::vector<int> download_triangle_indices()
