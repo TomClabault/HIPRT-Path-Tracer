@@ -839,7 +839,9 @@ void GPURenderer::compute_render_pass_times()
 	// Registering the render times of all the kernels by iterating over all the kernels
 	get_active_render_graph().compute_render_times();
 
-	m_render_pass_times[GPURenderer::ALL_RENDER_PASSES_TIME_KEY] = get_active_render_graph().get_full_frame_time();
+	// Kernels of a sample can run concurrently on several streams so the sum of their execution times counts the overlapped time
+	// once per kernel. The frame time is measured on the main stream around each sample instead
+	m_render_pass_times[GPURenderer::ALL_RENDER_PASSES_TIME_KEY] = m_render_thread.get_last_frame_GPU_time();
 }
 
 std::unordered_map<std::string, float>& GPURenderer::get_render_pass_times()

@@ -133,6 +133,11 @@ public:
 	 */
 	bool frame_render_done();
 
+	/**
+	 * Returns the GPU time, in milliseconds, of all the samples of the last frame rendered, measured on the main stream
+	 */
+	float get_last_frame_GPU_time() const;
+
 private:
 	/**
 	 * Resets the value of the status buffers on the device
@@ -177,6 +182,15 @@ private:
 	// Whether or not the frame queued on the GPU by the last call to render()
 	// is done rendering or not
 	bool m_frame_rendered = true;
+
+	// Recorded on the main stream around each sample. The kernels forked to other streams (the material family kernels) join the
+	// main stream before the end of the sample so the interval between these two events is the GPU time of the whole sample,
+	// with the overlapped kernels counted once. The sum of the execution times of the kernels would count the overlapped time
+	// once per kernel
+	oroEvent_t m_sample_start_event = nullptr;
+	oroEvent_t m_sample_stop_event	= nullptr;
+	// GPU time of all the samples of the last frame rendered, in milliseconds
+	float m_last_frame_GPU_time = 0.0f;
 
 	std::thread m_render_std_thread;
 

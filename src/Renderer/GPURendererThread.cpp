@@ -372,6 +372,14 @@ void GPURendererThread::render_internal()
 	m_render_data_for_frame.current_camera = m_renderer->m_camera.to_hiprt(m_renderer->m_render_resolution.x, m_renderer->m_render_resolution.y);
 	m_render_data_for_frame.prev_camera	   = m_renderer->m_previous_frame_camera.to_hiprt(m_renderer->m_render_resolution.x, m_renderer->m_render_resolution.y);
 
+	// Created on the render thread, which is the thread that has the Orochi context current
+	if (m_sample_start_event == nullptr)
+	{
+		OROCHI_CHECK_ERROR(oroEventCreate(&m_sample_start_event));
+		OROCHI_CHECK_ERROR(oroEventCreate(&m_sample_stop_event));
+	}
+
+	float frame_GPU_time = 0.0f;
 	for (int i = 1; i <= m_render_data_for_frame.render_settings.samples_per_frame; i++)
 	{
 		bool last_sample_of_frame = i == m_render_data_for_frame.render_settings.samples_per_frame;
@@ -385,9 +393,15 @@ void GPURendererThread::render_internal()
 			// active, ...)
 			m_render_data_for_frame.render_settings.do_update_status_buffers = true;
 
+		OROCHI_CHECK_ERROR(oroEventRecord(m_sample_start_event, m_renderer->get_main_stream()));
 		m_active_render_graph->pre_sample_update_async(m_render_data_for_frame, m_compiler_options_for_frame);
 		m_active_render_graph->launch_async(m_render_data_for_frame, m_compiler_options_for_frame);
+		OROCHI_CHECK_ERROR(oroEventRecord(m_sample_stop_event, m_renderer->get_main_stream()));
 		OROCHI_CHECK_ERROR(oroStreamSynchronize(m_renderer->get_main_stream()));
+
+		float sample_GPU_time = 0.0f;
+		OROCHI_CHECK_ERROR(oroEventElapsedTime(&sample_GPU_time, m_sample_start_event, m_sample_stop_event));
+		frame_GPU_time += sample_GPU_time;
 
 		post_sample_update(m_render_data_for_frame, m_compiler_options_for_frame);
 
@@ -395,6 +409,9 @@ void GPURendererThread::render_internal()
 			// Reached the max sample count
 			break;
 	}
+
+	// Written before the completion callback is queued: the main thread only reads it once that callback reported the frame as done
+	m_last_frame_GPU_time = frame_GPU_time;
 
 	// Recording GPU frame time stop timestamp and computing the frame time
 	struct CallbackPayload
@@ -500,4 +517,9 @@ std::shared_ptr<NEEPlusPlusRenderPass> GPURendererThread::get_NEE_plus_plus_rend
 bool GPURendererThread::frame_render_done()
 {
 	return m_frame_rendered;
+}
+
+float GPURendererThread::get_last_frame_GPU_time() const
+{
+	return m_last_frame_GPU_time;
 }
