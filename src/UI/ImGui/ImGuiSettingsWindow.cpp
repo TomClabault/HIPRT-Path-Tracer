@@ -3969,6 +3969,12 @@ void ImGuiSettingsWindow::draw_ReSTIR_PT_delta_replay_panel()
 		ImGuiRenderer::show_help_marker("How many consecutive perfectly smooth reflection bounces are replayed. Each level traces a mirror G-buffer and "
 										"runs the union domain reuse once more, on the mirror points of the pixels. Deeper delta chains stay at their pixel.");
 
+		if (ImGui::SliderFloat("Min. delta factor", &delta_replay_settings.min_delta_factor, 0.0f, 1.0f, "%.3f", ImGuiSliderFlags_AlwaysClamp))
+			m_render_window->set_render_dirty(true);
+		ImGuiRenderer::show_help_marker("Pixels whose mirror reflectance (luminance of the product of the delta lobes up to the level) is below this value "
+										"keep their delta paths at their pixel: their mirror point is not reused. Any value is unbiased, it only trades "
+										"the cost of the level passes against their gain where the mirror part of the pixel is dim.");
+
 		if (ImGui::SliderInt("Level visibility pool size", &delta_replay_settings.level_visibility_pool_size, 0,
 							 RESTIR_PT_SPMIS_UNION_DOMAIN_MAX_VISIBILITY_POOL_SIZE, "%d", ImGuiSliderFlags_AlwaysClamp))
 			m_render_window->set_render_dirty(true);
