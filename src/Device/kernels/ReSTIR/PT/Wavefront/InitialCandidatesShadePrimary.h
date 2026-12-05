@@ -18,9 +18,9 @@ extern "C"
 GLOBAL_KERNEL_SIGNATURE(void)
 #if KERNEL_MATERIAL_SPECIALIZATION != 0
 // Only keeping launch bounds for specialized shade primary and only removing it for the "All" material family Shade kernel
-__launch_bounds__(64)
+__launch_bounds__(64) __attribute__((amdgpu_waves_per_eu(7)))
 #endif // #if KERNEL_MATERIAL_SPECIALIZATION != 0
-	ReSTIR_PT_WavefrontInitialCandidatesShadePrimary(unsigned int bounce_count, unsigned int path_tree_index)
+ReSTIR_PT_WavefrontInitialCandidatesShadePrimary(unsigned int bounce_count, unsigned int path_tree_index)
 
 #else  // #ifdef __KERNELCC__
 GLOBAL_KERNEL_SIGNATURE(void)
