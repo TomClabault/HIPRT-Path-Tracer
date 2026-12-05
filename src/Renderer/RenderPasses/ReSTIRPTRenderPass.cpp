@@ -49,6 +49,8 @@ const std::string ReSTIRPTRenderPass::RESTIR_PT_GLOSSY_REPLAY_SELECT_KERNEL_ID		
 const std::string ReSTIRPTRenderPass::RESTIR_PT_GLOSSY_REPLAY_EVALUATE_KERNEL_ID	   = "ReSTIR PT - Glossy Replay Evaluate";
 const std::string ReSTIRPTRenderPass::RESTIR_PT_GLOSSY_REPLAY_COMBINE_KERNEL_ID		   = "ReSTIR PT - Glossy Replay Combine";
 
+const std::string ReSTIRPTRenderPass::RESTIR_PT_NEIGHBOR_BUDGET_SWITCH_MEASURE_KERNEL_ID = "ReSTIR PT - Neighbor Budget Switch Measure";
+
 const std::unordered_map<std::string, std::string> ReSTIRPTRenderPass::KERNEL_FUNCTION_NAMES = {
 	{ RESTIR_PT_TEMPORAL_REUSE_KERNEL_ID, "ReSTIR_PT_TemporalReuse" },
 	{ RESTIR_PT_SPATIAL_REUSE_KERNEL_ID, "ReSTIR_PT_SpatialReuse" },
@@ -74,7 +76,8 @@ const std::unordered_map<std::string, std::string> ReSTIRPTRenderPass::KERNEL_FU
 	{ RESTIR_PT_GLOSSY_REPLAY_BUILD_LISTS_KERNEL_ID, "ReSTIR_PT_GlossyReplayBuildLists" },
 	{ RESTIR_PT_GLOSSY_REPLAY_SELECT_KERNEL_ID, "ReSTIR_PT_GlossyReplaySelect" },
 	{ RESTIR_PT_GLOSSY_REPLAY_EVALUATE_KERNEL_ID, "ReSTIR_PT_GlossyReplayEvaluate" },
-	{ RESTIR_PT_GLOSSY_REPLAY_COMBINE_KERNEL_ID, "ReSTIR_PT_GlossyReplayCombine" }
+	{ RESTIR_PT_GLOSSY_REPLAY_COMBINE_KERNEL_ID, "ReSTIR_PT_GlossyReplayCombine" },
+	{ RESTIR_PT_NEIGHBOR_BUDGET_SWITCH_MEASURE_KERNEL_ID, "ReSTIR_PT_NeighborBudgetSwitchMeasure" }
 };
 
 const std::unordered_map<std::string, std::string> ReSTIRPTRenderPass::KERNEL_FILES = {
@@ -106,7 +109,8 @@ const std::unordered_map<std::string, std::string> ReSTIRPTRenderPass::KERNEL_FI
 	{ RESTIR_PT_GLOSSY_REPLAY_BUILD_LISTS_KERNEL_ID, DEVICE_KERNELS_DIRECTORY "/ReSTIR/PT/GlossyReplayBuildLists.h" },
 	{ RESTIR_PT_GLOSSY_REPLAY_SELECT_KERNEL_ID, DEVICE_KERNELS_DIRECTORY "/ReSTIR/PT/GlossyReplaySelect.h" },
 	{ RESTIR_PT_GLOSSY_REPLAY_EVALUATE_KERNEL_ID, DEVICE_KERNELS_DIRECTORY "/ReSTIR/PT/GlossyReplayEvaluate.h" },
-	{ RESTIR_PT_GLOSSY_REPLAY_COMBINE_KERNEL_ID, DEVICE_KERNELS_DIRECTORY "/ReSTIR/PT/GlossyReplayCombine.h" }
+	{ RESTIR_PT_GLOSSY_REPLAY_COMBINE_KERNEL_ID, DEVICE_KERNELS_DIRECTORY "/ReSTIR/PT/GlossyReplayCombine.h" },
+	{ RESTIR_PT_NEIGHBOR_BUDGET_SWITCH_MEASURE_KERNEL_ID, DEVICE_KERNELS_DIRECTORY "/ReSTIR/PT/NeighborBudgetSwitchMeasure.h" }
 };
 
 ReSTIRPTRenderPass::ReSTIRPTRenderPass(GPURenderer* renderer, std::shared_ptr<GPUKernelCompilerOptions> options)
@@ -376,6 +380,15 @@ ReSTIRPTRenderPass::ReSTIRPTRenderPass(GPURenderer* renderer, std::shared_ptr<GP
 		m_kernels[kernel_id]->get_kernel_options().set_macro_value(GPUKernelCompilerOptions::USE_SHARED_STACK_BVH_TRAVERSAL, KERNEL_OPTION_TRUE);
 		m_kernels[kernel_id]->get_kernel_options().set_macro_value(GPUKernelCompilerOptions::SHARED_STACK_BVH_TRAVERSAL_SIZE, 8);
 	}
+
+	// Measurement of the automatic switch of the neighbor budget, once per reset
+	m_kernels[ReSTIRPTRenderPass::RESTIR_PT_NEIGHBOR_BUDGET_SWITCH_MEASURE_KERNEL_ID] =
+		std::make_shared<GPUKernel>(this->get_name() + "::" + ReSTIRPTRenderPass::RESTIR_PT_NEIGHBOR_BUDGET_SWITCH_MEASURE_KERNEL_ID);
+	m_kernels[ReSTIRPTRenderPass::RESTIR_PT_NEIGHBOR_BUDGET_SWITCH_MEASURE_KERNEL_ID]->set_kernel_file_path(
+		ReSTIRPTRenderPass::KERNEL_FILES.at(ReSTIRPTRenderPass::RESTIR_PT_NEIGHBOR_BUDGET_SWITCH_MEASURE_KERNEL_ID));
+	m_kernels[ReSTIRPTRenderPass::RESTIR_PT_NEIGHBOR_BUDGET_SWITCH_MEASURE_KERNEL_ID]->set_kernel_function_name(
+		ReSTIRPTRenderPass::KERNEL_FUNCTION_NAMES.at(ReSTIRPTRenderPass::RESTIR_PT_NEIGHBOR_BUDGET_SWITCH_MEASURE_KERNEL_ID));
+	m_kernels[ReSTIRPTRenderPass::RESTIR_PT_NEIGHBOR_BUDGET_SWITCH_MEASURE_KERNEL_ID]->synchronize_options_with(m_compiler_options);
 }
 
 std::string ReSTIRPTRenderPass::get_material_family_kernel_id(const std::string& kernel_id, unsigned int family_index)
@@ -505,6 +518,7 @@ bool ReSTIRPTRenderPass::pre_render_compilation_check(std::shared_ptr<HIPRTOroch
 			m_kernels[ReSTIRPTRenderPass::RESTIR_PT_SPMIS_BUILD_ALIAS_TABLES_KERNEL_ID]->compile(hiprt_orochi_ctx, func_name_sets, use_cache, silent);
 			m_kernels[ReSTIRPTRenderPass::RESTIR_PT_DELTA_REPLAY_MIRROR_G_BUFFER_KERNEL_ID]->compile(hiprt_orochi_ctx, func_name_sets, use_cache, silent);
 			m_kernels[ReSTIRPTRenderPass::RESTIR_PT_DELTA_REPLAY_SPLIT_INPUTS_KERNEL_ID]->compile(hiprt_orochi_ctx, func_name_sets, use_cache, silent);
+			m_kernels[ReSTIRPTRenderPass::RESTIR_PT_NEIGHBOR_BUDGET_SWITCH_MEASURE_KERNEL_ID]->compile(hiprt_orochi_ctx, func_name_sets, use_cache, silent);
 
 			recompiled = true;
 		}
@@ -1276,6 +1290,10 @@ bool ReSTIRPTRenderPass::launch_async(HIPRTRenderData& render_data, GPUKernelCom
 
 	// GPUKernel records every kernel launch automatically and accumulates its execution time for the frame.
 
+	// The first frame after a reset renders with the total neighbor budget and is the measured frame of the automatic switch of the neighbor budget
+	if (neighbor_budget_switch_used(render_data, compiler_options) && m_neighbor_budget_switch_state == NeighborBudgetSwitchState::UNKNOWN)
+		m_neighbor_budget_switch_state = NeighborBudgetSwitchState::MEASURING;
+
 	configure_initial_candidates_pass(render_data);
 
 	// Glossy replay shift: the glossy pixels, which the initial candidates read
@@ -1367,10 +1385,12 @@ void ReSTIRPTRenderPass::update_render_data()
 		m_wavefront_common.update_render_data_wavefront_data(render_data, true, *m_compiler_options);
 		render_data.restir_pt_wavefront_data = m_restir_pt_wavefront_data.to_device();
 
-		// After the union domain buffers: the delta replay shift, the multi-sample output and the glossy replay shift only run with the union domain reuse
+		// After the union domain buffers: the delta replay shift, the multi-sample output, the glossy replay shift and the automatic switch of the neighbor
+		// budget only run with the union domain reuse
 		update_render_data_delta_replay(render_data);
 		update_render_data_multi_sample_output(render_data);
 		update_render_data_glossy_replay(render_data);
+		update_render_data_neighbor_budget_switch(render_data);
 	}
 	else
 	{
@@ -1403,6 +1423,8 @@ void ReSTIRPTRenderPass::reset(bool reset_by_camera_movement)
 
 	// The automatic switch of the delta replay shift measures the scene again
 	m_delta_replay_auto_state = DeltaReplayAutoState::UNKNOWN;
+	// And so does the automatic switch of the neighbor budget
+	m_neighbor_budget_switch_state = NeighborBudgetSwitchState::UNKNOWN;
 
 	HIPRTRenderData& render_data = m_renderer->get_render_data();
 

@@ -196,5 +196,9 @@
 #define RESTIR_PT_SPMIS_ALIAS_TABLE_BLOCK_SIZE 128u
 // Per pixel in the union domain cache: the number of cached cells then one representative pixel per cell
 #define RESTIR_PT_SPMIS_UNION_DOMAIN_CACHE_STRIDE (1u + RESTIR_PT_SPMIS_UNION_DOMAIN_MAX_CELLS)
+// Measurement of the automatic switch of the neighbor budget (ReSTIRPTSPMISUnionDomainSettings::budget_switch_maximum_near_black_share): a lit pixel is
+// near-black when its luminance is below that fraction of the mean luminance of the (2 x radius + 1)^2 pixels around it
+#define RESTIR_PT_SPMIS_UNION_DOMAIN_BUDGET_SWITCH_NEAR_BLACK_FRACTION 0.1f
+#define RESTIR_PT_SPMIS_UNION_DOMAIN_BUDGET_SWITCH_BOX_RADIUS		   4
 
 #endif // #ifndef HOST_DEVICE_COMMON_RESTIR_PT_OPTIONS_H

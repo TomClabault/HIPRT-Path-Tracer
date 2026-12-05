@@ -116,6 +116,9 @@ public:
 	static const std::string RESTIR_PT_GLOSSY_REPLAY_SELECT_KERNEL_ID;
 	static const std::string RESTIR_PT_GLOSSY_REPLAY_EVALUATE_KERNEL_ID;
 	static const std::string RESTIR_PT_GLOSSY_REPLAY_COMBINE_KERNEL_ID;
+	// Measurement of the automatic switch of the neighbor budget of the union domain reuse (ReSTIRPTSPMISUnionDomainSettings::
+	// budget_switch_maximum_near_black_share)
+	static const std::string RESTIR_PT_NEIGHBOR_BUDGET_SWITCH_MEASURE_KERNEL_ID;
 
 	static const std::unordered_map<std::string, std::string> KERNEL_FUNCTION_NAMES;
 	static const std::unordered_map<std::string, std::string> KERNEL_FILES;
@@ -128,6 +131,19 @@ public:
 	 * the next reset
 	 */
 	enum class DeltaReplayAutoState
+	{
+		UNKNOWN,
+		MEASURING,
+		ON,
+		OFF
+	};
+
+	/**
+	 * State of the automatic switch of the neighbor budget of the union domain reuse (ReSTIRPTSPMISUnionDomainSettings::
+	 * budget_switch_maximum_near_black_share): not measured yet (the next frame renders with the total neighbor budget and is measured), measured in the
+	 * frame just launched (its radiance is measured before the next frame), decided on (the budget of the switch) or off until the next reset
+	 */
+	enum class NeighborBudgetSwitchState
 	{
 		UNKNOWN,
 		MEASURING,
@@ -220,6 +236,13 @@ public:
 	DeltaReplayAutoState get_delta_replay_auto_state() const;
 	float get_delta_replay_auto_reused_share() const;
 
+	/**
+	 * State of the automatic switch of the neighbor budget and the share of the lit pixels that were near-black in the frame that measured it (-1 before
+	 * the first measurement)
+	 */
+	NeighborBudgetSwitchState get_neighbor_budget_switch_state() const;
+	float get_neighbor_budget_switch_near_black_share() const;
+
 private:
 	/**
 	 * Delta replay shift of the union domain reuse (Device/includes/ReSTIR/PT/DeltaReplay.h, ReSTIRPTDeltaReplay.cpp).
@@ -292,6 +315,17 @@ private:
 	 * Selection, exact evaluations and combination of the glossy class, after the union domain reuse
 	 */
 	void launch_glossy_replay_reuse_passes(HIPRTRenderData& render_data);
+
+	/**
+	 * Automatic switch of the neighbor budget of the union domain reuse (ReSTIRPTSPMISUnionDomainSettings::budget_switch_maximum_near_black_share,
+	 * ReSTIRPTNeighborBudgetSwitch.cpp). Used whenever its threshold is positive and the spatial reuse takes the union domain path
+	 */
+	bool neighbor_budget_switch_used(const HIPRTRenderData& render_data, GPUKernelCompilerOptions& compiler_options) const;
+	/**
+	 * When the frame launched last is the measured frame, measures its radiance (waits for that frame) and decides the budget until the next reset, then
+	 * writes the decided budget into the render data. After the buffers of the union domain reuse are published in the render data
+	 */
+	void update_render_data_neighbor_budget_switch(HIPRTRenderData& render_data);
 
 	/**
 	 * Name of the kernel of the material family 'family_index' whose name for the KernelMaterialSpecializationAll family is 'kernel_id'
@@ -403,6 +437,11 @@ private:
 	OrochiBuffer<unsigned int> m_glossy_replay_queue_size;
 	OrochiBuffer<ColorRGB32F> m_glossy_replay_output_radiance;
 	unsigned int m_glossy_replay_pixel_count = 0;
+
+	// Measurement of the automatic switch of the neighbor budget: lit pixels, near-black lit pixels. Only allocated while the switch is used
+	OrochiBuffer<unsigned int> m_neighbor_budget_switch_counters;
+	NeighborBudgetSwitchState m_neighbor_budget_switch_state = NeighborBudgetSwitchState::UNKNOWN;
+	float m_neighbor_budget_switch_near_black_share			 = -1.0f;
 };
 
 #endif // #ifndef RESTIR_PT_RENDER_PASS_H
