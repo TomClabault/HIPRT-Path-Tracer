@@ -1421,8 +1421,9 @@ void ReSTIRPTRenderPass::reset(bool reset_by_camera_movement)
 	for (ReSTIRPTDeltaReplayLevelBuffers& level_buffers : m_delta_replay_levels)
 		level_buffers.spmis_data.reset();
 
-	// The automatic switch of the delta replay shift measures the scene again
-	m_delta_replay_auto_state = DeltaReplayAutoState::UNKNOWN;
+	// The automatic switches of the delta replay shift and of the glossy replay shift measure the scene again
+	m_delta_replay_auto_state  = DeltaReplayAutoState::UNKNOWN;
+	m_glossy_replay_auto_state = GlossyReplayAutoState::UNKNOWN;
 	// And so does the automatic switch of the neighbor budget
 	m_neighbor_budget_switch_state = NeighborBudgetSwitchState::UNKNOWN;
 
@@ -1556,7 +1557,7 @@ ReSTIRPTVRAMUsage ReSTIRPTRenderPass::get_VRAM_usage_breakdown() const
 		m_glossy_replay_tile_donor_counts.get_byte_size() + m_glossy_replay_tile_donor_lists.get_byte_size() + m_glossy_replay_item_pixels.get_byte_size() +
 		m_glossy_replay_item_owners.get_byte_size() + m_glossy_replay_item_targets.get_byte_size() + m_glossy_replay_item_geometries.get_byte_size() +
 		m_glossy_replay_slot_values.get_byte_size() + m_glossy_replay_slot_ucws.get_byte_size() + m_glossy_replay_queue.get_byte_size() +
-		m_glossy_replay_queue_size.get_byte_size() + m_glossy_replay_output_radiance.get_byte_size();
+		m_glossy_replay_queue_size.get_byte_size() + m_glossy_replay_output_radiance.get_byte_size() + m_glossy_replay_frame_counters.get_byte_size();
 
 	return vram_usage;
 }

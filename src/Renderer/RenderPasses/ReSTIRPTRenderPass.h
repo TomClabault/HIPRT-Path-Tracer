@@ -139,6 +139,17 @@ public:
 	};
 
 	/**
+	 * State of the automatic switch of the glossy replay shift (ReSTIRPTGlossyReplaySettings::auto_minimum_donor_share), as DeltaReplayAutoState
+	 */
+	enum class GlossyReplayAutoState
+	{
+		UNKNOWN,
+		MEASURING,
+		ON,
+		OFF
+	};
+
+	/**
 	 * State of the automatic switch of the neighbor budget of the union domain reuse (ReSTIRPTSPMISUnionDomainSettings::
 	 * budget_switch_maximum_near_black_share): not measured yet (the next frame renders with the total neighbor budget and is measured), measured in the
 	 * frame just launched (its radiance is measured before the next frame), decided on (the budget of the switch) or off until the next reset
@@ -235,6 +246,12 @@ public:
 	 */
 	DeltaReplayAutoState get_delta_replay_auto_state() const;
 	float get_delta_replay_auto_reused_share() const;
+	/**
+	 * State of the automatic switch of the glossy replay shift and the share of the pixels with a primary hit that had a shiftable glossy sample in the
+	 * frame that measured it (-1 before the first measurement)
+	 */
+	GlossyReplayAutoState get_glossy_replay_auto_state() const;
+	float get_glossy_replay_auto_donor_share() const;
 
 	/**
 	 * State of the automatic switch of the neighbor budget and the share of the lit pixels that were near-black in the frame that measured it (-1 before
@@ -436,7 +453,12 @@ private:
 	OrochiBuffer<unsigned int> m_glossy_replay_queue;
 	OrochiBuffer<unsigned int> m_glossy_replay_queue_size;
 	OrochiBuffer<ColorRGB32F> m_glossy_replay_output_radiance;
+	// Measurement of the automatic switch (ReSTIRPTGlossyReplaySettings::auto_minimum_donor_share)
+	OrochiBuffer<unsigned int> m_glossy_replay_frame_counters;
 	unsigned int m_glossy_replay_pixel_count = 0;
+
+	GlossyReplayAutoState m_glossy_replay_auto_state = GlossyReplayAutoState::UNKNOWN;
+	float m_glossy_replay_auto_donor_share			 = -1.0f;
 
 	// Measurement of the automatic switch of the neighbor budget: lit pixels, near-black lit pixels. Only allocated while the switch is used
 	OrochiBuffer<unsigned int> m_neighbor_budget_switch_counters;

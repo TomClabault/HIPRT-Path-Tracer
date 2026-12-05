@@ -6,6 +6,9 @@
 #include "Compiler/GPUKernelCompilerOptions.h"
 #include "Renderer/GPURenderer.h"
 #include "Renderer/RenderPasses/ReSTIRPTRenderPass.h"
+#include "UI/ImGui/ImGuiLogger.h"
+
+extern ImGuiLogger g_imgui_logger;
 
 // Host side of the glossy replay shift of the union domain reuse, see Device/includes/ReSTIR/PT/GlossyReplay.h
 
@@ -73,6 +76,7 @@ bool ReSTIRPTRenderPass::pre_render_update_glossy_replay_buffers(const HIPRTRend
 		m_glossy_replay_queue.free_no_error();
 		m_glossy_replay_queue_size.free_no_error();
 		m_glossy_replay_output_radiance.free_no_error();
+		m_glossy_replay_frame_counters.free_no_error();
 		m_glossy_replay_pixel_count = 0;
 
 		return true;
@@ -112,6 +116,10 @@ bool ReSTIRPTRenderPass::pre_render_update_glossy_replay_buffers(const HIPRTRend
 
 	m_glossy_replay_path_flags.memset_whole_buffer(0u);
 
+	m_glossy_replay_frame_counters.resize(2);
+	m_glossy_replay_frame_counters.memset_whole_buffer(0u);
+	m_glossy_replay_auto_state = GlossyReplayAutoState::UNKNOWN;
+
 	m_glossy_replay_pixel_count = pixel_count;
 
 	return true;
@@ -143,9 +151,25 @@ void ReSTIRPTRenderPass::update_render_data_glossy_replay(HIPRTRenderData& rende
 	glossy_replay.queue_size		 = allocated ? m_glossy_replay_queue_size.get_device_pointer() : nullptr;
 	glossy_replay.output_radiance	 = allocated ? m_glossy_replay_output_radiance.get_device_pointer() : nullptr;
 
+	// Automatic switch: the frame launched last measured the share of the donors, read it (waits for that frame) and decide
+	if (allocated && m_glossy_replay_auto_state == GlossyReplayAutoState::MEASURING)
+	{
+		std::vector<unsigned int> frame_counters = m_glossy_replay_frame_counters.download_data();
+		m_glossy_replay_auto_donor_share		 = frame_counters[1] > 0 ? frame_counters[0] / static_cast<float>(frame_counters[1]) : 0.0f;
+
+		bool switch_on			   = m_glossy_replay_auto_donor_share >= glossy_replay.auto_minimum_donor_share;
+		m_glossy_replay_auto_state = switch_on ? GlossyReplayAutoState::ON : GlossyReplayAutoState::OFF;
+		g_imgui_logger.add_line(ImGuiLoggerSeverity::IMGUI_LOGGER_INFO, "Glossy replay shift automatic switch: %.4f of the pixels are donors, %s",
+								m_glossy_replay_auto_donor_share, switch_on ? "on" : "off");
+	}
+
 	// The kernels use the shift only with this pointer set (ReSTIR_PT_glossy_replay_enabled())
 	bool active			 = glossy_replay_active(render_data, *m_renderer->get_global_compiler_options());
 	glossy_replay.inputs = active ? m_glossy_replay_inputs.get_device_pointer() : nullptr;
+
+	// The measurement of the automatic switch is counted by the frame launched next, the first one after a reset
+	bool measuring_frame		 = active && glossy_replay.auto_minimum_donor_share > 0.0f && m_glossy_replay_auto_state == GlossyReplayAutoState::UNKNOWN;
+	glossy_replay.frame_counters = measuring_frame ? m_glossy_replay_frame_counters.get_device_pointer() : nullptr;
 }
 
 void ReSTIRPTRenderPass::launch_glossy_replay_prepass(HIPRTRenderData& render_data, GPUKernelCompilerOptions& compiler_options)
@@ -172,6 +196,15 @@ void ReSTIRPTRenderPass::launch_glossy_replay_reuse_passes(HIPRTRenderData& rend
 	unsigned int pixel_count = static_cast<unsigned int>(m_renderer->m_render_resolution.x * m_renderer->m_render_resolution.y);
 
 	OROCHI_CHECK_ERROR(oroMemsetD32Async(reinterpret_cast<oroDeviceptr>(m_glossy_replay_queue_size.get_device_pointer()), 0, 1, m_renderer->get_main_stream()));
+
+	// The measurement of the automatic switch, counted by the build lists kernel of this frame
+	if (render_data.render_settings.restir_pt_settings.glossy_replay.frame_counters != nullptr)
+	{
+		OROCHI_CHECK_ERROR(
+			oroMemsetD32Async(reinterpret_cast<oroDeviceptr>(m_glossy_replay_frame_counters.get_device_pointer()), 0, 2, m_renderer->get_main_stream()));
+		m_glossy_replay_auto_state = GlossyReplayAutoState::MEASURING;
+	}
+
 	OROCHI_CHECK_ERROR(oroMemsetD32Async(reinterpret_cast<oroDeviceptr>(m_glossy_replay_tile_glossy_counts.get_device_pointer()), 0,
 										 m_glossy_replay_tile_glossy_counts.size(), m_renderer->get_main_stream()));
 	OROCHI_CHECK_ERROR(oroMemsetD32Async(reinterpret_cast<oroDeviceptr>(m_glossy_replay_tile_donor_counts.get_device_pointer()), 0,
@@ -196,4 +229,14 @@ void ReSTIRPTRenderPass::launch_glossy_replay_reuse_passes(HIPRTRenderData& rend
 	m_kernels[ReSTIRPTRenderPass::RESTIR_PT_GLOSSY_REPLAY_COMBINE_KERNEL_ID]->launch_asynchronous(
 		KernelBlockWidthHeight, KernelBlockWidthHeight, m_renderer->m_render_resolution.x, m_renderer->m_render_resolution.y, nullptr,
 		m_renderer->get_main_stream());
+}
+
+ReSTIRPTRenderPass::GlossyReplayAutoState ReSTIRPTRenderPass::get_glossy_replay_auto_state() const
+{
+	return m_glossy_replay_auto_state;
+}
+
+float ReSTIRPTRenderPass::get_glossy_replay_auto_donor_share() const
+{
+	return m_glossy_replay_auto_donor_share;
 }

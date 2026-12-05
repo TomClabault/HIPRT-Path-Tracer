@@ -15,7 +15,8 @@
 /**
  * Tile lists of the reuse domains of the glossy replay shift (GlossyReplay.h), after the split kernel: every glossy pixel appends itself to the list of
  * the glossy pixels of its tile, every pixel with a shiftable glossy sample to the list of the donors of its tile (the counts are zeroed by the host
- * before). The order of a list does not matter: the draws are uniform over it
+ * before). The order of a list does not matter: the draws are uniform over it. In the frame that measures the automatic switch of the shift, it also counts
+ * the pixels with a primary hit and the donors
  *
  * One thread per pixel over 8 x 8 blocks. Traces no ray
  */
@@ -47,8 +48,14 @@ GLOBAL_KERNEL_SIGNATURE(void) inline ReSTIR_PT_GlossyReplayBuildLists(HIPRTRende
 
 	const ReSTIRPTGlossyReplaySettings& glossy_replay = render_data.render_settings.restir_pt_settings.glossy_replay;
 
-	if (!render_data.aux_buffers.pixel_active[pixel_index] || render_data.g_buffer.first_hit_prim_index[pixel_index] == -1 ||
-		!ReSTIR_PT_glossy_replay_glossy_pixel(render_data, pixel_index))
+	if (!render_data.aux_buffers.pixel_active[pixel_index] || render_data.g_buffer.first_hit_prim_index[pixel_index] == -1)
+		return;
+
+	// Measurement of the automatic switch: pixels with a primary hit
+	if (glossy_replay.frame_counters != nullptr)
+		hippt::atomic_fetch_add(&glossy_replay.frame_counters[1], 1u);
+
+	if (!ReSTIR_PT_glossy_replay_glossy_pixel(render_data, pixel_index))
 		return;
 
 	unsigned int tile_index = ReSTIR_PT_glossy_replay_tile_index(render_data, static_cast<int>(x), static_cast<int>(y));
@@ -61,6 +68,10 @@ GLOBAL_KERNEL_SIGNATURE(void) inline ReSTIR_PT_GlossyReplayBuildLists(HIPRTRende
 
 	unsigned int donor_slot = hippt::atomic_fetch_add(&glossy_replay.tile_donor_counts[tile_index], 1u);
 	glossy_replay.tile_donor_lists[tile_index * RESTIR_PT_GLOSSY_REPLAY_TILE_PIXELS + donor_slot] = pixel_index;
+
+	// Measurement of the automatic switch: pixels with a shiftable glossy sample
+	if (glossy_replay.frame_counters != nullptr)
+		hippt::atomic_fetch_add(&glossy_replay.frame_counters[0], 1u);
 
 #endif // #if ReSTIR_PT_GlossyReplayShift == KERNEL_OPTION_TRUE
 }
