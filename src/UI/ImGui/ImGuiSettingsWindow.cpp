@@ -3796,6 +3796,36 @@ void ImGuiSettingsWindow::draw_ReSTIR_PT_SPMIS_settings_panel()
 			m_render_window->set_render_dirty(true);
 		ImGuiRenderer::show_help_marker("Domains with at most that many contributing neighbors are sampled exactly (all their neighbors are evaluated). "
 										"Larger domains draw that many stratified candidates in total, split over the neighbors.");
+
+		if (ImGui::SliderFloat("Budget switch threshold", &union_domain_settings.budget_switch_maximum_near_black_share, 0.0f, 0.25f, "%.3f",
+							   ImGuiSliderFlags_AlwaysClamp))
+			m_render_window->set_render_dirty(true);
+		ImGuiRenderer::show_help_marker(
+			"Automatic switch of the neighbor budget. The first frame after a reset renders with the total neighbor budget and measures the share of "
+			"its lit pixels that are near-black (luminance below a tenth of the mean of the 9x9 pixels around them). Below this share, the switched "
+			"neighbor budget replaces the total neighbor budget until the next reset. More candidates only pay where most pixels already receive a "
+			"sample worth shading: where many pixels have no valid sample, they cost more than they gain. 0 keeps the total neighbor budget.");
+
+		if (ImGui::SliderInt("Switched neighbor budget", &union_domain_settings.budget_switch_total_neighbor_budget, 1, 256, "%d",
+							 ImGuiSliderFlags_AlwaysClamp))
+			m_render_window->set_render_dirty(true);
+		ImGuiRenderer::show_help_marker("Total neighbor budget of the scenes where the automatic switch picks it.");
+
+		std::shared_ptr<ReSTIRPTRenderPass> restir_pt_render_pass = m_renderer->get_ReSTIR_PT_render_pass();
+
+		if (restir_pt_render_pass != nullptr && using_union_domain_reuse && union_domain_settings.budget_switch_maximum_near_black_share > 0.0f)
+		{
+			ReSTIRPTRenderPass::NeighborBudgetSwitchState switch_state = restir_pt_render_pass->get_neighbor_budget_switch_state();
+			float near_black_share									   = restir_pt_render_pass->get_neighbor_budget_switch_near_black_share();
+
+			if (switch_state == ReSTIRPTRenderPass::NeighborBudgetSwitchState::ON)
+				ImGui::Text("Budget switch: on (%.1f %% of the lit pixels near-black)", near_black_share * 100.0f);
+			else if (switch_state == ReSTIRPTRenderPass::NeighborBudgetSwitchState::OFF)
+				ImGui::Text("Budget switch: off (%.1f %% of the lit pixels near-black)", near_black_share * 100.0f);
+			else
+				ImGui::Text("Budget switch: measuring");
+		}
+
 		ImGui::EndDisabled();
 
 		ImGui::Dummy(ImVec2(0.0f, 20.0f));
