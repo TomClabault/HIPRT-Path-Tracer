@@ -861,7 +861,12 @@ HIPRT_DEVICE void ReSTIR_PT_wavefront_shade_path(HIPRTRenderData& render_data,
 	ReSTIRPTReservoirSample& restir_pt_initial_sample =
 		render_data.render_settings.restir_pt_settings.initial_candidates.initial_candidates_working_samples_buffer[pixel_index];
 
-	NEEDeferredMISContext nee_deferred_MIS_context;
+	// At the secondary vertices, the deferred MIS context of the path is read and updated in place in its wavefront buffer. A local copy would be in
+	// scratch memory, because the deferred light PDF that reads it is not inlined: it would be copied from the buffer to scratch memory at the start
+	// of the vertex and back at its end
+	NEEDeferredMISContext primary_hit_nee_deferred_MIS_context;
+	NEEDeferredMISContext& nee_deferred_MIS_context =
+		initialize_primary_path ? primary_hit_nee_deferred_MIS_context : wavefront_nee_deferred_mis_context(render_data, pixel_index);
 
 	// The first path tree of the pixel starts from the seed of the pixel, the next path trees continue the random numbers of the previous one
 	unsigned int random_seed;
@@ -953,8 +958,6 @@ HIPRT_DEVICE void ReSTIR_PT_wavefront_shade_path(HIPRTRenderData& render_data,
 		path_unweighted_throughput_up_to_rc_vertex = restir_pt_wavefront_data.path_unweighted_throughputs_up_to_rc_vertex[pixel_index];
 		path_weighted_throughput_after_rc_vertex   = restir_pt_wavefront_data.path_weighted_throughputs_after_rc_vertex[pixel_index];
 		pending_throughput						   = restir_pt_wavefront_data.path_pending_throughputs[pixel_index];
-
-		wavefront_load_nee_deferred_mis_context(render_data, pixel_index, nee_deferred_MIS_context);
 
 #if RESTIR_PT_DELTA_REPLAY_CODE
 		if (delta_replay)
@@ -1181,8 +1184,8 @@ HIPRT_DEVICE void ReSTIR_PT_wavefront_shade_path(HIPRTRenderData& render_data,
 	restir_pt_wavefront_data.path_reservoir_weight_sums[store_pixel_index]					= restir_pt_initial_reservoir.weight_sum;
 	restir_pt_wavefront_data.path_ray_directions[store_pixel_index]							= ray.direction;
 
-	wavefront_queue_path_for_tracing(render_data, store_pixel_index, ray_payload, ray, closest_hit_info, nee_deferred_MIS_context, random_number_generator,
-									 terminal_path);
+	wavefront_queue_path_for_tracing<initialize_primary_path>(render_data, store_pixel_index, ray_payload, ray, closest_hit_info, nee_deferred_MIS_context,
+															  random_number_generator, terminal_path);
 }
 
 /**

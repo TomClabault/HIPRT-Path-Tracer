@@ -271,6 +271,16 @@ HIPRT_DEVICE void wavefront_load_nee_deferred_mis_context(HIPRTRenderData& rende
 	nee_deferred_MIS_context		= contexts[path_index];
 }
 
+/**
+ * The deferred MIS context of the path in its wavefront buffer, to read and update it in place
+ */
+HIPRT_DEVICE NEEDeferredMISContext& wavefront_nee_deferred_mis_context(HIPRTRenderData& render_data, unsigned int path_index)
+{
+	NEEDeferredMISContext* contexts = reinterpret_cast<NEEDeferredMISContext*>(render_data.wavefront_data.path_nee_deferred_mis_contexts);
+
+	return contexts[path_index];
+}
+
 HIPRT_DEVICE void wavefront_initialize_path(
 	HIPRTRenderData& render_data, unsigned int path_index, RayPayloadCommon& ray_payload, hiprtRay& ray, HitInfo& closest_hit_info, bool& intersection_found)
 {
@@ -303,6 +313,11 @@ HIPRT_DEVICE void wavefront_enqueue_path(HIPRTRenderData& render_data, unsigned 
 	render_data.wavefront_data.path_queues[queue_index][output_index] = path_index;
 }
 
+/**
+ * Without 'store_nee_deferred_mis_context', 'nee_deferred_MIS_context' is the context of the path in its wavefront buffer, updated in place: see
+ * wavefront_nee_deferred_mis_context()
+ */
+template <bool store_nee_deferred_mis_context = true>
 HIPRT_DEVICE void wavefront_queue_path_for_tracing(HIPRTRenderData& render_data,
 												   unsigned int path_index,
 												   const RayPayloadCommon& ray_payload,
@@ -313,7 +328,10 @@ HIPRT_DEVICE void wavefront_queue_path_for_tracing(HIPRTRenderData& render_data,
 												   bool is_terminal_path)
 {
 	wavefront_store_trace_ray(render_data, path_index, ray_payload, ray, closest_hit_info, is_terminal_path);
-	wavefront_store_nee_deferred_mis_context(render_data, path_index, nee_deferred_MIS_context);
+
+	if constexpr (store_nee_deferred_mis_context)
+		wavefront_store_nee_deferred_mis_context(render_data, path_index, nee_deferred_MIS_context);
+
 	render_data.wavefront_data.path_rng_states[path_index] = random_number_generator.m_state.seed;
 	wavefront_enqueue_path(render_data, 1, path_index);
 }
