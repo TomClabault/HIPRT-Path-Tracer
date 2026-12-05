@@ -97,7 +97,7 @@ GLOBAL_KERNEL_SIGNATURE(void) inline ReSTIR_PT_GlossyReplaySplit(HIPRTRenderData
 	// Glossy sample: it leaves the input of the reconnection shift reuse
 	reconnection_input_reservoirs[pixel_index] = ReSTIR_PT_delta_replay_empty_reservoir();
 
-	// The initial candidates and the prepass test the same material: a glossy sample always is at a glossy pixel
+	// The initial candidates mark glossy samples only at the glossy pixels: a glossy sample always is at a glossy pixel
 	if (!glossy_pixel)
 		return;
 

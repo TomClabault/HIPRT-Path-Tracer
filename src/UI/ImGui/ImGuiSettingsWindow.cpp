@@ -4013,23 +4013,14 @@ void ImGuiSettingsWindow::draw_ReSTIR_PT_glossy_replay_panel()
 		ImGuiRenderer::show_help_marker("A specular lobe of a specular diffuse material whose roughness is below this value (and that is not perfectly "
 										"smooth) is glossy: the paths that took it at the primary hit are reused by the glossy replay shift.");
 
-		if (ImGui::Checkbox("Lobe footprint rule", &glossy_replay_settings.footprint_rule))
+		if (ImGui::SliderFloat("Footprint threshold (px)", &glossy_replay_settings.footprint_threshold, 1.0f, 64.0f, "%.1f", ImGuiSliderFlags_AlwaysClamp))
 			m_render_window->set_render_dirty(true);
 		ImGuiRenderer::show_help_marker(
 			"Traces one ray in the mirror direction at every pixel of a glossy material and keeps the glossy replay shift only at the pixels where that "
 			"ray hits a surface without a perfectly smooth lobe and where the footprint of the glossy lobe on that surface (radius 2 x alpha x "
-			"distance to the hit) spans fewer screen pixels than the threshold below. Where the lobe is wide on the screen, the reconnection shift "
-			"already shares it between neighboring pixels and the glossy replay is noisier. The other pixels of glossy materials use the "
-			"reconnection shift only.");
-
-		ImGui::BeginDisabled(!glossy_replay_settings.footprint_rule);
-
-		if (ImGui::SliderFloat("Footprint threshold (px)", &glossy_replay_settings.footprint_threshold, 1.0f, 64.0f, "%.1f", ImGuiSliderFlags_AlwaysClamp))
-			m_render_window->set_render_dirty(true);
-		ImGuiRenderer::show_help_marker("Pixels whose glossy lobe footprint on the reflected surface spans at least this many screen pixels (at the depth "
-										"of the pixel) are left to the reconnection shift.");
-
-		ImGui::EndDisabled();
+			"distance to the hit) spans fewer screen pixels (at the depth of the pixel) than this threshold. Where the lobe is wide on the screen, the "
+			"reconnection shift already shares it between neighboring pixels and the glossy replay is noisier. The other pixels of glossy materials "
+			"use the reconnection shift only.");
 
 		if (ImGui::SliderInt("Tile radius", &glossy_replay_settings.tile_radius, 0, RESTIR_PT_GLOSSY_REPLAY_MAX_TILE_RADIUS, "%d",
 							 ImGuiSliderFlags_AlwaysClamp))

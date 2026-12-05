@@ -365,8 +365,8 @@ ReSTIRPTRenderPass::ReSTIRPTRenderPass(GPURenderer* renderer, std::shared_ptr<GP
 		ReSTIRPTRenderPass::KERNEL_FUNCTION_NAMES.at(ReSTIRPTRenderPass::RESTIR_PT_DELTA_REPLAY_SPLIT_INPUTS_KERNEL_ID));
 	m_kernels[ReSTIRPTRenderPass::RESTIR_PT_DELTA_REPLAY_SPLIT_INPUTS_KERNEL_ID]->synchronize_options_with(m_compiler_options);
 
-	// Kernels of the glossy replay shift. The prepass traces one mirror ray per pixel of a glossy material with the lobe footprint rule, the evaluate
-	// kernel two rays per work item: the shared stack BVH traversal of the spatial reuse kernels
+	// Kernels of the glossy replay shift. The prepass traces one mirror ray per pixel of a glossy material (lobe footprint rule), the evaluate kernel two
+	// rays per work item: the shared stack BVH traversal of the spatial reuse kernels
 	for (const std::string& kernel_id : ReSTIRPTRenderPass::get_glossy_replay_kernel_ids())
 	{
 		m_kernels[kernel_id] = std::make_shared<GPUKernel>(this->get_name() + "::" + kernel_id);
@@ -1200,10 +1200,10 @@ void ReSTIRPTRenderPass::launch_spatial_reuse_pass(HIPRTRenderData& render_data,
 			compiler_options.get_macro_value(GPUKernelCompilerOptions::RESTIR_PT_MIS_WEIGHTS_TYPE) ==
 				RESTIR_PT_MIS_WEIGHTS_TYPE_STOCHASTIC_PAIRWISE_MIS_DEFENSIVE)
 		{
-			// Glossy replay shift: the glossy pixels and the lobe-class split of the input, before the delta replay split and the cell build
+			// Glossy replay shift: the lobe-class split of the input, before the delta replay split and the cell build
 			bool glossy_replay = glossy_replay_active(render_data, compiler_options);
 			if (glossy_replay)
-				launch_glossy_replay_split_passes(render_data);
+				launch_glossy_replay_split_pass(render_data);
 
 			// Delta replay shift: the mirror G-buffers and the lobe-class split of the input, before the cell build reads the input
 			bool delta_replay = delta_replay_active(render_data, compiler_options);
@@ -1278,8 +1278,8 @@ bool ReSTIRPTRenderPass::launch_async(HIPRTRenderData& render_data, GPUKernelCom
 
 	configure_initial_candidates_pass(render_data);
 
-	// Glossy replay shift with the lobe footprint rule: the glossy pixels, which the initial candidates read
-	launch_glossy_replay_footprint_prepass(render_data, compiler_options);
+	// Glossy replay shift: the glossy pixels, which the initial candidates read
+	launch_glossy_replay_prepass(render_data, compiler_options);
 	launch_initial_candidates_pass(render_data);
 
 	configure_temporal_reuse_pass(render_data);

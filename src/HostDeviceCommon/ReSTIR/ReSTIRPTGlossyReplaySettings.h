@@ -55,7 +55,6 @@ struct ReSTIRPTGlossyReplaySettings
 	// only take the paths away from it. Without a valid mirror point (sky, perfectly smooth surface), the replayed rays often fail the same way and the
 	// glossy class would be left with the own sample of the pixel. Costs the mirror ray of every pixel of a glossy material, traced before the initial
 	// candidates (they mark glossy samples only at the pixels with a glossy class)
-	bool footprint_rule		  = true;
 	float footprint_threshold = 16.0f;
 	// The reuse domain of a receiver is the set of glossy pixels of the (2 T + 1) x (2 T + 1) tiles around its tile, clipped to the image, without the
 	// receiver (T <= RESTIR_PT_GLOSSY_REPLAY_MAX_TILE_RADIUS)

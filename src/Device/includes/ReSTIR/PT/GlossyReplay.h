@@ -35,8 +35,8 @@
  * ray to x2' and reconnecting x2' to the sample's x3.
  *
  * Lobe classes. A pixel has a glossy class when its primary hit is shaded with the specular diffuse material family (GGX specular layer over a diffuse
- * lobe) whose specular roughness is below ReSTIRPTGlossyReplaySettings::roughness_threshold and not perfectly smooth (glossy pixel, pixel flag
- * RESTIR_PT_GLOSSY_REPLAY_PIXEL_FLAG). At a glossy pixel:
+ * lobe) whose specular roughness is below ReSTIRPTGlossyReplaySettings::roughness_threshold and not perfectly smooth, and when its mirror point passes the
+ * lobe footprint rule (ReSTIRPTGlossyReplaySettings::footprint_threshold) (glossy pixel, pixel flag RESTIR_PT_GLOSSY_REPLAY_PIXEL_FLAG). At a glossy pixel:
  *	- glossy class: the candidate paths with at least three vertices whose BSDF sample at x1 took the specular lobe. Their reconnection vertex is x3 (the
  *	  reconnection bounces of the initial candidates are shifted by one, as for a delta level of DeltaReplay.h)
  *	- rough class: the other paths, reused by the reconnection shift reuse. The lobe that a path took at x1 is an extra dimension of the path, the rough class
@@ -395,7 +395,7 @@ HIPRT_DEVICE ColorRGB32F ReSTIR_PT_glossy_replay_evaluate(const HIPRTRenderData&
 }
 
 /**
- * Mirror point of the pixel of 'primary' for the lobe footprint rule (ReSTIRPTGlossyReplaySettings::footprint_rule): the hit of the ray from x1 in the
+ * Mirror point of the pixel of 'primary' for the lobe footprint rule (ReSTIRPTGlossyReplaySettings::footprint_threshold): the hit of the ray from x1 in the
  * mirror direction of the view direction, the peak of the glossy lobe around which the replayed rays of the shift land. Returns false when the ray misses
  * the scene or hits a surface with a perfectly smooth lobe
  */
