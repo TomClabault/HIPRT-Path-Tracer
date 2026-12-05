@@ -5845,36 +5845,13 @@ void ImGuiSettingsWindow::draw_perf_metric_specific_panel(std::shared_ptr<Perfor
 	ImGui::SameLine();
 	ImGui::Checkbox("Show graph", &key_to_display_graph[perf_metrics_key]);
 
+	// The vertical scale of the graph always fits the current min / max of the values
 	if (key_to_display_graph[perf_metrics_key])
 	{
-		static std::unordered_map<std::string, std::pair<float, float>> key_to_min_max;
-		if (key_to_min_max.find(perf_metrics_key) == key_to_min_max.end())
-			key_to_min_max[perf_metrics_key] = std::make_pair(min, max);
-
-		float& scale_min = key_to_min_max[perf_metrics_key].first;
-		float& scale_max = key_to_min_max[perf_metrics_key].second;
-		scale_min		 = perf_metrics->get_data_index(perf_metrics_key) == 0 ? min : scale_min;
-		scale_max		 = perf_metrics->get_data_index(perf_metrics_key) == 0 ? max : scale_max;
-
 		ImGui::PlotHistogram("", PerformanceMetricsComputer::data_getter, perf_metrics->get_data(perf_metrics_key).data(),
 							 perf_metrics->get_value_count(perf_metrics_key),
-							 /* value offset */ 0, label.c_str(), scale_min, scale_max,
+							 /* value offset */ 0, label.c_str(), min, max,
 							 /* size */ ImVec2(0, 80));
-
-		static std::unordered_map<std::string, bool> key_to_auto_rescale;
-		if (key_to_auto_rescale.find(perf_metrics_key) == key_to_auto_rescale.end())
-			key_to_auto_rescale[perf_metrics_key] = true;
-
-		bool& auto_rescale = key_to_auto_rescale[perf_metrics_key];
-		ImGui::SameLine();
-
-		if (ImGui::Button("Rescale") || auto_rescale)
-		{
-			scale_min = min;
-			scale_max = max;
-		}
-		ImGui::SameLine();
-		ImGui::Checkbox("Auto-rescale", &auto_rescale);
 	}
 
 	// Popping the ID for that perf key metrics
