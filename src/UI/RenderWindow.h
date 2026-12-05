@@ -178,7 +178,20 @@ private:
 	 */
 	void correct_window_size_for_requested_viewport();
 
-	// Applies the resize queued by queue_resize(), if any
+	/**
+	 * True while the viewport size still changes over the first frames of the main loop: the docking layout settles and
+	 * 'correct_window_size_for_requested_viewport()' resizes the window. The renderer is neither resized nor asked for frames
+	 * meanwhile: a frame rendered at one of these transient resolutions would be thrown away, after a slow resize of all the
+	 * renderer buffers. The renderer was allocated at the requested resolution in the constructor and renders directly at
+	 * the final viewport size.
+	 *
+	 * Returns false while the window is minimized and after 'MAX_VIEWPORT_SETTLING_FRAMES' frames so that a viewport that
+	 * never settles does not keep the renderer from rendering
+	 */
+	bool is_viewport_settling() const;
+
+	// Applies the resize queued by queue_resize(), if any. A resize queued while the viewport is settling is held until it
+	// has settled, see 'is_viewport_settling()'
 	void apply_queued_resize();
 
 	/**
@@ -195,6 +208,9 @@ private:
 	// If the requested size still isn't reached after that (window larger than the screen
 	// for example), the viewport just keeps the size it has
 	static constexpr int MAX_WINDOW_SIZE_CORRECTIONS = 3;
+	// Frames of the main loop after which the renderer renders even if the viewport size has not settled yet.
+	// The docking layout and the window size corrections settle in about a dozen frames at most
+	static constexpr int MAX_VIEWPORT_SETTLING_FRAMES = 60;
 
 	int m_viewport_width, m_viewport_height;
 
@@ -204,6 +220,8 @@ private:
 	int m_previous_frame_viewport_width = 0, m_previous_frame_viewport_height = 0;
 	int m_window_size_correction_count = 0;
 	bool m_window_size_correction_done = false;
+	// Frames of the main loop spent so far waiting for the viewport size to settle, see 'is_viewport_settling()'
+	int m_viewport_settling_frame_count = 0;
 
 	// True between a resize of the renderer and the launch of the first frame at the new resolution.
 	// The renderer buffers then still hold the image of the previous resolution: displaying them

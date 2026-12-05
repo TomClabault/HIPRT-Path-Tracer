@@ -768,9 +768,25 @@ void RenderWindow::queue_resize(int pixels_width, int pixels_height)
 	m_queued_resize_height = pixels_height;
 }
 
+bool RenderWindow::is_viewport_settling() const
+{
+	if (m_window_size_correction_done)
+		return false;
+
+	// The viewport of a minimized window is empty and does not settle until the window is restored
+	if (glfwGetWindowAttrib(m_glfw_window, GLFW_ICONIFIED))
+		return false;
+
+	return m_viewport_settling_frame_count < RenderWindow::MAX_VIEWPORT_SETTLING_FRAMES;
+}
+
 void RenderWindow::apply_queued_resize()
 {
 	if (!m_resize_queued)
+		return;
+
+	// Held while the viewport is settling: only the last size queued is applied, once it is final
+	if (is_viewport_settling())
 		return;
 
 	m_resize_queued = false;
@@ -1231,16 +1247,22 @@ void RenderWindow::run(const std::string& output_filepath, int render_samples, c
 
 		glfwPollEvents();
 
+		// Done before drawing so that this frame is drawn at the corrected window size. The viewport size change is then
+		// queued by draw_interface() in this frame, which delays the batch capture below until the render has been redone
+		// at the requested resolution.
+		//
+		// Also done before applying the queued resize: in the frame where the correction completes, the viewport has
+		// settled and the resize queued during the settling is applied before the first frame is rendered
+		correct_window_size_for_requested_viewport();
+
+		if (is_viewport_settling())
+			m_viewport_settling_frame_count++;
+
 		// Resizing the renderer to the viewport size that draw_interface() saw at the previous frame. Not done during
 		// draw_interface() because the resize is slow: the frame where the window size changed would only be presented
 		// after it and in the meantime, Windows shows the previous (smaller) frame in the resized window, leaving
 		// unpainted strips on the edges of the window
 		apply_queued_resize();
-
-		// Done before drawing so that this frame is drawn at the corrected window size. The viewport size change is then
-		// queued by draw_interface() in this frame, which delays the batch capture below until the render has been redone
-		// at the requested resolution
-		correct_window_size_for_requested_viewport();
 
 		glClear(GL_COLOR_BUFFER_BIT);
 
@@ -1330,6 +1352,11 @@ void RenderWindow::wait_for_frame_completion_or_UI_refresh(uint64_t previous_fra
 
 void RenderWindow::render()
 {
+	// No frame is rendered at a transient viewport size, see 'is_viewport_settling()'. The batch capture of the main loop
+	// waits meanwhile: the render stays dirty until the first frame resets it
+	if (is_viewport_settling())
+		return;
+
 	HIPRTRenderSettings& render_settings = m_renderer->get_render_settings();
 
 	// Boolean local to this function to remember whether or not we need to upload
