@@ -6,6 +6,7 @@
 #ifndef DEVICE_NESTED_DIELECTRICS_H
 #define DEVICE_NESTED_DIELECTRICS_H
 
+#include "Device/includes/FixIntellisense.h"
 #include "HostDeviceCommon/KernelOptions/KernelOptions.h"
 
 #include <hiprt/hiprt_common.h>
@@ -128,37 +129,54 @@ struct NestedDielectricsInteriorStack
 			// The stack is already at the maximum
 			return false;
 
-		// Index of the material we last entered before intersecting the
-		// material we're currently inserting in the stack
-		int last_entered_mat_index = 0;
-		for (last_entered_mat_index = stack_position; last_entered_mat_index >= 0; last_entered_mat_index--)
+		// Material index and priority of the material we last entered before intersecting the
+		// material we're currently inserting in the stack.
+		// Entry 0 (air) is the fallback if no entry of the stack qualifies
+		int last_entered_mat_index	  = stack_entries[0].get_material_index();
+		int last_entered_mat_priority = stack_entries[0].get_priority();
+		bool last_entered_mat_found	  = false;
+
+		// Every loop over the stack visits all the entries, from the top, and skips the ones above the stack position: fully
+		// unrolled, every entry index is then a compile-time constant. A single entry accessed with a runtime index would keep
+		// the whole structure that holds the stack (the ray payload, its material included) in scratch memory
+		UNROLL_LOOP
+		for (int stack_index = NestedDielectricsStackSize - 1; stack_index >= 0; stack_index--)
+		{
+			StackPriorityEntry entry = stack_entries[stack_index];
+
 			// The three conditions in order are:
 			// 	- We found a materal in the stack that is not the material that we're currently intersecting
 			//	- The entry of that material in the stack is the topmost (the last entry of its material kind)
 			//	- The entry of that material in the stack is odd_parity = we've entered that material but haven't left it yet
 			//
 			//	= the last entered material
-			if (stack_entries[last_entered_mat_index].get_material_index() != material_index && stack_entries[last_entered_mat_index].get_topmost() &&
-				stack_entries[last_entered_mat_index].get_odd_parity())
-				break;
+			if (!last_entered_mat_found && stack_index <= stack_position && entry.get_material_index() != material_index && entry.get_topmost() &&
+				entry.get_odd_parity())
+			{
+				last_entered_mat_index	  = entry.get_material_index();
+				last_entered_mat_priority = entry.get_priority();
+				last_entered_mat_found	  = true;
+			}
+		}
 
 		// Parity of the material we're inserting in the stack
 		bool odd_parity = true;
 
-		// Index in the stack of the previous material that is the same as
-		// the one we're trying to insert in the stack.
-		int previous_same_mat_index;
-		for (previous_same_mat_index = stack_position; previous_same_mat_index >= 0; previous_same_mat_index--)
+		// Whether the stack holds a previous entry of the same material
+		// as the one we're trying to insert in the stack.
+		bool previous_same_mat_found = false;
+
+		UNROLL_LOOP
+		for (int stack_index = NestedDielectricsStackSize - 1; stack_index >= 0; stack_index--)
 		{
-			int stack_index = previous_same_mat_index;
-			if (stack_entries[stack_index].get_material_index() == material_index)
+			if (!previous_same_mat_found && stack_index <= stack_position && stack_entries[stack_index].get_material_index() == material_index)
 			{
 				// The previous stack entry of the same material is not the topmost anymore
 				stack_entries[stack_index].set_topmost(false);
 				// The current parity is the inverse of the previous one
 				odd_parity = !stack_entries[stack_index].get_odd_parity();
 
-				break;
+				previous_same_mat_found = true;
 			}
 		}
 
@@ -168,13 +186,16 @@ struct NestedDielectricsInteriorStack
 		if (stack_position < NestedDielectricsStackSize - 1)
 			stack_position++;
 
-		int new_stack_index = stack_position;
-		stack_entries[new_stack_index].set_material_index(material_index);
-		stack_entries[new_stack_index].set_odd_parity(odd_parity);
-		stack_entries[new_stack_index].set_topmost(true);
-		stack_entries[new_stack_index].set_priority(material_priority);
+		// The four fields cover all the bits of the entry
+		StackPriorityEntry new_entry;
+		new_entry.packed_data = 0;
+		new_entry.set_material_index(material_index);
+		new_entry.set_odd_parity(odd_parity);
+		new_entry.set_topmost(true);
+		new_entry.set_priority(material_priority);
+		set_entry(stack_position, new_entry);
 
-		if (material_priority < stack_entries[last_entered_mat_index].get_priority())
+		if (material_priority < last_entered_mat_priority)
 		{
 			// Skipping the boundary because the intersected material has a
 			// lower priority than the material we're currently in
@@ -185,14 +206,14 @@ struct NestedDielectricsInteriorStack
 			if (odd_parity)
 			{
 				// We are entering the material
-				out_incident_material_index = stack_entries[last_entered_mat_index].get_material_index();
+				out_incident_material_index = last_entered_mat_index;
 				out_outgoing_material_index = material_index;
 			}
 			else
 			{
 				// Exiting material
 				out_incident_material_index = material_index;
-				out_outgoing_material_index = stack_entries[last_entered_mat_index].get_material_index();
+				out_outgoing_material_index = last_entered_mat_index;
 			}
 
 			// Not skipping the boundary
@@ -202,7 +223,7 @@ struct NestedDielectricsInteriorStack
 
 	HIPRT_HOST_DEVICE void pop(const bool inside_material)
 	{
-		int stack_top_mat_index = stack_entries[stack_position].get_material_index();
+		int stack_top_mat_index = get_entry(stack_position).get_material_index();
 
 		if (stack_position > 0)
 			// Checking that we have room to pop.
@@ -214,14 +235,21 @@ struct NestedDielectricsInteriorStack
 
 		if (inside_material)
 		{
-			int previous_same_mat_index;
-			for (previous_same_mat_index = stack_position; previous_same_mat_index >= 0; previous_same_mat_index--)
-				if (stack_entries[previous_same_mat_index].get_material_index() == stack_top_mat_index)
-					break;
+			// Unrolled loops over the whole stack: see push()
+			int previous_same_mat_index = -1;
+
+			UNROLL_LOOP
+			for (int stack_index = NestedDielectricsStackSize - 1; stack_index >= 0; stack_index--)
+				if (previous_same_mat_index == -1 && stack_index <= stack_position && stack_entries[stack_index].get_material_index() == stack_top_mat_index)
+					previous_same_mat_index = stack_index;
 
 			if (previous_same_mat_index >= 0)
-				for (int i = previous_same_mat_index + 1; i <= stack_position; i++)
-					stack_entries[i - 1] = stack_entries[i];
+			{
+				UNROLL_LOOP
+				for (int i = 1; i < NestedDielectricsStackSize; i++)
+					if (i > previous_same_mat_index && i <= stack_position)
+						stack_entries[i - 1] = stack_entries[i];
+			}
 
 			// For very small stacks (2 for example), we may not be able to pop twice
 			// at all so we check the position on the stack first
@@ -229,15 +257,50 @@ struct NestedDielectricsInteriorStack
 				stack_position--;
 		}
 
-		for (int i = stack_position; i >= 0; i--)
+		bool topmost_entry_found = false;
+
+		UNROLL_LOOP
+		for (int i = NestedDielectricsStackSize - 1; i >= 0; i--)
 		{
-			if (stack_entries[i].get_material_index() == stack_top_mat_index)
+			if (!topmost_entry_found && i <= stack_position && stack_entries[i].get_material_index() == stack_top_mat_index)
 			{
 				stack_entries[i].set_topmost(true);
 
-				break;
+				topmost_entry_found = true;
 			}
 		}
+	}
+
+	/**
+	 * Entry at 'stack_index' of the stack, read with compile-time constant indices only, see push()
+	 */
+	HIPRT_HOST_DEVICE StackPriorityEntry get_entry(int stack_index) const
+	{
+		StackPriorityEntry entry;
+		entry.packed_data = 0;
+
+		// A mask per entry and not a selection between the entries: the compiler turns a selection between loads of the
+		// entries into a single load at a runtime offset, which keeps the stack in scratch memory
+		UNROLL_LOOP
+		for (int entry_index = 0; entry_index < NestedDielectricsStackSize; entry_index++)
+		{
+			unsigned int entry_mask = entry_index == stack_index ? 0xFFFFFFFFu : 0u;
+
+			entry.packed_data |= stack_entries[entry_index].packed_data & entry_mask;
+		}
+
+		return entry;
+	}
+
+	/**
+	 * Writes 'entry' at 'stack_index' of the stack with compile-time constant indices only, see push()
+	 */
+	HIPRT_HOST_DEVICE void set_entry(int stack_index, StackPriorityEntry entry)
+	{
+		UNROLL_LOOP
+		for (int entry_index = 0; entry_index < NestedDielectricsStackSize; entry_index++)
+			if (entry_index == stack_index)
+				stack_entries[entry_index] = entry;
 	}
 
 	// We only need all of this if the stack size is actually > 0,
