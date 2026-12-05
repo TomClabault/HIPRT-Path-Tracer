@@ -22,6 +22,9 @@ void WindowsRenderWindowMouseInteractor::glfw_mouse_button_callback(GLFWwindow* 
 	bool render_window_hovered = render_window->get_imgui_renderer()->get_imgui_render_window().is_hovered();
 	bool imgui_wants_mouse	   = ImGui::GetIO().WantCaptureMouse && !render_window_hovered;
 
+	if (process_region_selection_mouse_button(window, button, action, mods, render_window_hovered))
+		return;
+
 	switch (button)
 	{
 	case GLFW_MOUSE_BUTTON_LEFT:
@@ -50,6 +53,11 @@ void WindowsRenderWindowMouseInteractor::glfw_mouse_button_callback(GLFWwindow* 
 
 void WindowsRenderWindowMouseInteractor::glfw_mouse_cursor_callback(GLFWwindow* window, double xpos, double ypos)
 {
+	// While a region of the viewport is being selected, the left button is held down but
+	// must not rotate the camera: the cursor only resizes the selected region
+	if (process_region_selection_cursor(window, xpos, ypos))
+		return;
+
 	void* user_pointer			= glfwGetWindowUserPointer(window);
 	RenderWindow* render_window = reinterpret_cast<RenderWindow*>(user_pointer);
 

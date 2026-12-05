@@ -30,6 +30,48 @@ void RenderWindowMouseInteractor::glfw_mouse_scroll_callback(GLFWwindow* window,
 	}
 }
 
+bool RenderWindowMouseInteractor::process_region_selection_mouse_button(GLFWwindow* window, int button, int action, int mods, bool render_window_hovered)
+{
+	if (button != GLFW_MOUSE_BUTTON_LEFT)
+		return false;
+
+	RenderWindow* render_window			   = reinterpret_cast<RenderWindow*>(glfwGetWindowUserPointer(window));
+	ImGuiRenderWindow& imgui_render_window = render_window->get_imgui_renderer()->get_imgui_render_window();
+
+	double cursor_x, cursor_y;
+	glfwGetCursorPos(window, &cursor_x, &cursor_y);
+
+	if (action == GLFW_PRESS && (mods & GLFW_MOD_CONTROL) && render_window_hovered)
+	{
+		imgui_render_window.begin_region_selection(static_cast<float>(cursor_x), static_cast<float>(cursor_y));
+
+		return true;
+	}
+
+	// The release is handled even if the viewport isn't hovered anymore: the cursor may
+	// have been dragged out of the viewport during the selection
+	if (action == GLFW_RELEASE && imgui_render_window.is_selecting_region())
+	{
+		imgui_render_window.end_region_selection(static_cast<float>(cursor_x), static_cast<float>(cursor_y));
+
+		return true;
+	}
+
+	return false;
+}
+
+bool RenderWindowMouseInteractor::process_region_selection_cursor(GLFWwindow* window, double xpos, double ypos)
+{
+	RenderWindow* render_window			   = reinterpret_cast<RenderWindow*>(glfwGetWindowUserPointer(window));
+	ImGuiRenderWindow& imgui_render_window = render_window->get_imgui_renderer()->get_imgui_render_window();
+	if (!imgui_render_window.is_selecting_region())
+		return false;
+
+	imgui_render_window.update_region_selection(static_cast<float>(xpos), static_cast<float>(ypos));
+
+	return true;
+}
+
 bool RenderWindowMouseInteractor::is_interacting()
 {
 	return m_interacting_left_button || m_interacting_right_button;

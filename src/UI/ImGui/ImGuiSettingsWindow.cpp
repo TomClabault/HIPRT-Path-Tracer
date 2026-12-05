@@ -306,11 +306,25 @@ void ImGuiSettingsWindow::draw_header()
 
 	ImGui::Dummy(ImVec2(0.0f, 20.0f));
 
-	if (ImGui::Button("Save viewport to PNG"))
-		m_render_window->get_screenshoter()->write_to_png();
+	// With a region of the viewport selected, the buttons save / copy only that region
+	if (m_render_window->get_imgui_renderer()->get_imgui_render_window().has_region_selection())
+	{
+		if (ImGui::Button("Save selection to PNG"))
+			m_render_window->get_screenshoter()->write_selected_region_to_png();
 
-	if (ImGui::Button("Copy viewport to clipboard"))
-		Utils::copy_image_to_clipboard(m_render_window->get_screenshoter()->get_image(), false);
+		if (ImGui::Button("Copy selection to clipboard"))
+			Utils::copy_image_to_clipboard(m_render_window->get_screenshoter()->get_selected_region_image(), false);
+	}
+	else
+	{
+		if (ImGui::Button("Save viewport to PNG"))
+			m_render_window->get_screenshoter()->write_to_png();
+
+		if (ImGui::Button("Copy viewport to clipboard"))
+			Utils::copy_image_to_clipboard(m_render_window->get_screenshoter()->get_image(), false);
+	}
+	ImGuiRenderer::show_help_marker("Ctrl + left click and drag on the viewport to select a region of the viewport. The buttons "
+									"then save / copy only that region. Escape removes the selection.");
 
 	ImGui::Separator();
 

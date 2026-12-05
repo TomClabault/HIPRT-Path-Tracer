@@ -42,6 +42,12 @@ public:
 
 	void flip_vertically();
 
+	/**
+	 * Returns a copy of the rectangle of pixels [start_x, stop_x[ x [start_y, stop_y[ of this image.
+	 * The rectangle must be inside the image
+	 */
+	Image8Bit sub_image(int start_x, int start_y, int stop_x, int stop_y) const;
+
 	float luminance_of_pixel(int x, int y) const;
 	float luminance_of_area(int start_x, int start_y, int stop_x, int stop_y) const;
 	float luminance_of_area(const ImageBin& area) const;

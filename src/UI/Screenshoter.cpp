@@ -13,6 +13,8 @@
 #include "OpenGL/OpenGLInteropBuffer.h"
 
 #include <algorithm>
+#include <cmath>
+#include <string>
 
 extern ImGuiLogger g_imgui_logger;
 
@@ -49,13 +51,27 @@ void Screenshoter::select_compute_program(DisplayViewType display_view)
 
 void Screenshoter::write_to_png()
 {
+	write_to_png(generate_screenshot_filename(""));
+}
+
+void Screenshoter::write_selected_region_to_png()
+{
+	std::string filepath = generate_screenshot_filename("_selection");
+
+	Image8Bit image = get_selected_region_image();
+	if (image.write_image_png(filepath.c_str(), false))
+		g_imgui_logger.add_line(ImGuiLoggerSeverity::IMGUI_LOGGER_INFO, "Screenshot of the selected region written to \"%s\"", filepath.c_str());
+}
+
+std::string Screenshoter::generate_screenshot_filename(const std::string& suffix)
+{
 	std::stringstream filename;
 
 	Utils::get_current_date_string(filename);
-	filename << " - " << m_renderer->get_render_settings().sample_number << "spp - " << m_render_window->get_current_render_time_ms() / 1000.0f << "s"
+	filename << " - " << m_renderer->get_render_settings().sample_number << "spp - " << m_render_window->get_current_render_time_ms() / 1000.0f << "s" << suffix
 			 << ".png";
 
-	write_to_png(filename.str().c_str());
+	return filename.str();
 }
 
 void Screenshoter::resize_output_image(int width, int height)
@@ -136,6 +152,26 @@ Image8Bit Screenshoter::get_image(bool flip_y)
 		image.flip_vertically();
 
 	return image;
+}
+
+Image8Bit Screenshoter::get_selected_region_image()
+{
+	// Flipped so that the first row of the image is the top of the viewport, the origin of the selection fractions
+	Image8Bit full_image = get_image(true);
+
+	ImVec2 min_fraction;
+	ImVec2 max_fraction;
+	m_render_window->get_imgui_renderer()->get_imgui_render_window().get_region_selection(min_fraction, max_fraction);
+
+	// The selection is stored as fractions of the viewport and converted to pixels at the current
+	// render resolution so the same part of the viewport is captured whatever the render resolution scale.
+	// The pixels partially covered by the selection are included and the region is at least one pixel wide and high
+	int start_x = std::clamp(static_cast<int>(std::floor(min_fraction.x * full_image.width)), 0, full_image.width - 1);
+	int start_y = std::clamp(static_cast<int>(std::floor(min_fraction.y * full_image.height)), 0, full_image.height - 1);
+	int stop_x	= std::clamp(static_cast<int>(std::ceil(max_fraction.x * full_image.width)), start_x + 1, full_image.width);
+	int stop_y	= std::clamp(static_cast<int>(std::ceil(max_fraction.y * full_image.height)), start_y + 1, full_image.height);
+
+	return full_image.sub_image(start_x, start_y, stop_x, stop_y);
 }
 
 Image8Bit Screenshoter::get_final_output_image(bool flip_y)

@@ -157,6 +157,25 @@ void Image8Bit::flip_vertically()
 	m_pixel_data = flipped_data;
 }
 
+Image8Bit Image8Bit::sub_image(int start_x, int start_y, int stop_x, int stop_y) const
+{
+	int sub_image_width	 = stop_x - start_x;
+	int sub_image_height = stop_y - start_y;
+	size_t row_byte_size = static_cast<size_t>(sub_image_width) * channels;
+
+	std::vector<unsigned char> sub_image_data(row_byte_size * sub_image_height);
+
+	for (int y = 0; y < sub_image_height; y++)
+	{
+		size_t input_row_start	= (static_cast<size_t>(start_y + y) * width + start_x) * channels;
+		size_t output_row_start = static_cast<size_t>(y) * row_byte_size;
+
+		std::copy(m_pixel_data.begin() + input_row_start, m_pixel_data.begin() + input_row_start + row_byte_size, sub_image_data.begin() + output_row_start);
+	}
+
+	return Image8Bit(sub_image_data, sub_image_width, sub_image_height, channels);
+}
+
 float Image8Bit::luminance_of_pixel(int x, int y) const
 {
 	int start_pixel = (x + y * width) * channels;

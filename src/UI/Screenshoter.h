@@ -35,11 +35,28 @@ public:
 	 */
 	void write_to_png();
 	void write_to_png(std::string filepath);
+	/**
+	 * Same as write_to_png() but only writes the region of the viewport selected
+	 * by the user. "_selection" is added at the end of the generated filename
+	 */
+	void write_selected_region_to_png();
 
 	Image8Bit get_image(bool flip_y = true);
+	/**
+	 * Returns the region of the viewport selected by the user, at the current render
+	 * resolution, with its top row first (as get_image() with 'flip_y' true).
+	 *
+	 * Must only be called when a region is selected
+	 */
+	Image8Bit get_selected_region_image();
 
 private:
 	Image8Bit get_final_output_image(bool flip_y);
+
+	/**
+	 * Filename with the date, the number of samples and the render time, followed by 'suffix'
+	 */
+	std::string generate_screenshot_filename(const std::string& suffix);
 
 	std::shared_ptr<GPURenderer> m_renderer = nullptr;
 	RenderWindow* m_render_window			= nullptr;

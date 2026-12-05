@@ -23,6 +23,9 @@ void LinuxRenderWindowMouseInteractor::glfw_mouse_button_callback(GLFWwindow* wi
 	bool render_window_hovered = render_window->get_imgui_renderer()->get_imgui_render_window().is_hovered();
 	bool imgui_wants_mouse	   = ImGui::GetIO().WantCaptureMouse && !render_window_hovered;
 
+	if (process_region_selection_mouse_button(window, button, action, mods, render_window_hovered))
+		return;
+
 	switch (button)
 	{
 	case GLFW_MOUSE_BUTTON_LEFT:
@@ -59,6 +62,17 @@ void LinuxRenderWindowMouseInteractor::glfw_mouse_cursor_callback(GLFWwindow* wi
 	RenderWindow* render_window											 = reinterpret_cast<RenderWindow*>(user_pointer);
 	std::shared_ptr<RenderWindowMouseInteractor> interactor_instance_ptr = render_window->get_mouse_interactor();
 	LinuxRenderWindowMouseInteractor* interactor_instance				 = static_cast<LinuxRenderWindowMouseInteractor*>(interactor_instance_ptr.get());
+
+	// While a region of the viewport is being selected, the left button is held down but
+	// must not rotate the camera: the cursor only resizes the selected region
+	if (process_region_selection_cursor(window, xpos, ypos))
+	{
+		// Keeping the cursor position up to date so that the next camera drag computes
+		// its first movement from where the selection ended
+		render_window->set_cursor_position(std::make_pair(static_cast<float>(xpos), static_cast<float>(ypos)));
+
+		return;
+	}
 
 	// If the render window was hovered when the user clicked, then the user is trying to move the camera
 	bool render_window_hovered_when_clicked = interactor_instance->render_window_hovered_on_click;

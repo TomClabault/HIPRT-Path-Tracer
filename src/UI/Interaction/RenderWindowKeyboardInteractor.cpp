@@ -18,6 +18,16 @@ void RenderWindowKeyboardInteractor::glfw_key_callback(GLFWwindow* window, int k
 
 	ImGuiIO& io = ImGui::GetIO();
 
+	// Escape clears the selected region of the viewport from anywhere, except while typing in a text field.
+	// This is handled before the keyboard capture test below because ImGui captures the keyboard as soon as
+	// one of its windows has the focus
+	if (key == GLFW_KEY_ESCAPE && action == GLFW_PRESS && !io.WantTextInput)
+	{
+		render_window->get_imgui_renderer()->get_imgui_render_window().clear_region_selection();
+
+		return;
+	}
+
 	if (io.WantCaptureKeyboard && !(action == GLFW_RELEASE) && !render_window_hovered)
 
 		// We always want to handle release key otherwise we could press a key while
