@@ -50,10 +50,6 @@ struct ReSTIRPTDeltaReplaySettings
 	// Number of perfectly smooth reflection bounces replayed, in [1, RESTIR_PT_DELTA_REPLAY_MAX_LEVELS]. A second level costs a second mirror G-buffer
 	// pass and a second reuse pass for the paths with two consecutive perfectly smooth reflections
 	int levels = 2;
-	// Pixels whose delta factor (product up to the level) has a luminance below this value keep the delta samples of the level at their pixel: their
-	// mirror point is in no reuse domain (not hashed), the pass of the level outputs their own sample. Any value keeps the estimator unbiased (a per-pixel
-	// switch between reuse and no reuse), it trades the cost of the passes of the levels against their gain where the delta part of the pixel is small
-	float min_delta_factor = 0.1f;
 	// Union domain settings of the passes of the levels (ReSTIRPTSPMISUnionDomainSettings), 0: those of the pass of the continuous class. A level pass
 	// with a visibility pool of 2 leaves many pixels of a metallic mirror with at most one visible neighbor, which shows as dark speckles in the
 	// reflections: 3 brings them down to the density of the directly seen surfaces, with no measured loss of efficiency

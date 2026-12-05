@@ -200,17 +200,12 @@ GLOBAL_KERNEL_SIGNATURE(void) inline ReSTIR_PT_DeltaReplayMirrorGBuffer(HIPRTRen
 	mirror_g_buffer.shading_normals[pixel_index]	  = packed_shading_normal;
 	mirror_g_buffer.first_hit_prim_index[pixel_index] = hit_info.primitive_index;
 
-	// The SPMIS cell of the mirror point, in the SPMIS buffers of this level. A pixel whose delta factor is below the reuse threshold has no cell: no
-	// domain holds it and the pass of the level outputs its own sample
-	bool reused = delta_factor.luminance() >= delta_replay.min_delta_factor;
-	if (reused)
-	{
-		ReSTIR_PT_spmis_insert_pixel_hash(render_data, static_cast<int>(x), static_cast<int>(y), hit_info.inter_point, hit_info.geometric_normal);
+	// The SPMIS cell of the mirror point, in the SPMIS buffers of this level
+	ReSTIR_PT_spmis_insert_pixel_hash(render_data, static_cast<int>(x), static_cast<int>(y), hit_info.inter_point, hit_info.geometric_normal);
 
-		// Measurement of the automatic switch: pixels with a reused level-1 mirror point
-		if (level == 1)
-			hippt::atomic_fetch_add(&delta_replay.frame_counters[0], 1u);
-	}
+	// Measurement of the automatic switch: pixels with a reused level-1 mirror point
+	if (level == 1)
+		hippt::atomic_fetch_add(&delta_replay.frame_counters[0], 1u);
 #endif // #if ReSTIR_PT_DeltaReplayShift == KERNEL_OPTION_TRUE
 }
 
