@@ -66,6 +66,10 @@ struct ReSTIRPTGlossyReplaySettings
 	float defensive_share = 0.3f;
 	// Canonical probes of the group-wise MIS weights (at least 2)
 	int probe_count = 4;
+	// Host only, automatic switch: when > 0, the first frame after a reset runs the shift and measures the share of the pixels with a primary hit that
+	// have a shiftable glossy sample (the donors of the reuse of the glossy class). Below this share, the shift stays off until the next reset: none of
+	// its passes run and the frames are those of the reconnection shift (a per-scene switch for scenes where the shift would only cost)
+	float auto_minimum_donor_share = 0.01f;
 
 	ReSTIRPTGlossyReplayPixelParameters* pixel_parameters = nullptr;
 	// Generator state of the BSDF sample at the primary hit of the path of every pixel (wavefront state of the initial candidates)
@@ -101,6 +105,10 @@ struct ReSTIRPTGlossyReplaySettings
 
 	// Radiance of the glossy class of every pixel with a glossy class
 	ColorRGB32F* output_radiance = nullptr;
+
+	// Pixels with a shiftable glossy sample, pixels with a primary hit: the measurement of the automatic switch, written by the build lists kernel. Only
+	// set in the frame that measures, nullptr otherwise
+	unsigned int* frame_counters = nullptr;
 };
 
 #endif // #ifndef HOST_DEVICE_RESTIR_PT_GLOSSY_REPLAY_SETTINGS_H
