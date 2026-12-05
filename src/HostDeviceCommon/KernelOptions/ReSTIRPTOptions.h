@@ -118,7 +118,7 @@
  *
  *	- KERNEL_OPTION_TRUE or KERNEL_OPTION_FALSE values are accepted
  */
-#define ReSTIR_PT_DeltaReplayShift KERNEL_OPTION_FALSE
+#define ReSTIR_PT_DeltaReplayShift KERNEL_OPTION_TRUE
 
 /**
  * Multi-sample output of the union domain reuse (see ReSTIR_PT_DeltaReplayShift for the conditions of the union domain reuse): the shading evaluates every
