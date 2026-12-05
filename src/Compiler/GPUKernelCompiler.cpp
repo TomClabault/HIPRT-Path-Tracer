@@ -247,35 +247,45 @@ void GPUKernelCompiler::read_includes_of_file(const std::string& include_file_pa
 	}
 }
 
-std::unordered_set<std::string> GPUKernelCompiler::read_option_macro_of_file(const std::string& filepath)
+std::vector<std::string> GPUKernelCompiler::get_includes_of_file(const std::string& filepath, std::string& file_modification_time)
 {
-	std::string file_modification_time;
+	std::chrono::time_point modification_time = std::filesystem::last_write_time(filepath);
+	file_modification_time					  = std::to_string(modification_time.time_since_epoch().count());
 
-	try
+	// Held until the function returns, the file reading included: see 'm_includes_cache_mutex'
+	std::lock_guard<std::mutex> lock(m_includes_cache_mutex);
+
+	auto cache_find = m_filepath_to_includes_cache.find(filepath);
+	if (cache_find != m_filepath_to_includes_cache.end() && cache_find->second.modification_time == file_modification_time)
+		// Cache hit
+		return cache_find->second.includes;
+
+	std::unordered_set<std::string> includes;
+	read_includes_of_file(filepath, GPUKernel::COMMON_ADDITIONAL_KERNEL_INCLUDE_DIRS, includes);
+
+	FileIncludesCacheEntry& cache_entry = m_filepath_to_includes_cache[filepath];
+	cache_entry.modification_time		= file_modification_time;
+	// Kept in the iteration order of the set: the include graph walks visit the includes in that order and the additional
+	// cache key of a kernel depends on the order in which its includes are first visited
+	cache_entry.includes = std::vector<std::string>(includes.begin(), includes.end());
+
+	return cache_entry.includes;
+}
+
+std::unordered_set<std::string> GPUKernelCompiler::read_option_macro_of_file(const std::string& filepath, const std::string& file_modification_time)
+{
+	// We don't to read into the cache while someone may be writing to it (at the end of this function)
+	// so we lock.
+	//
+	// The cache is shared to all threads using this GPUKernelCompiler so we're locking that operation.
+	// The lock is destroyed when the function returns: it is held while the file is read, see 'm_includes_cache_mutex'
+	std::lock_guard<std::mutex> lock(m_option_macro_cache_mutex);
+
+	auto cache_timestamp_find = m_filepath_to_options_macros_cache_timestamp.find(filepath);
+	if (cache_timestamp_find != m_filepath_to_options_macros_cache_timestamp.end() && cache_timestamp_find->second == file_modification_time)
 	{
-		std::chrono::time_point modification_time = std::filesystem::last_write_time(filepath);
-
-		file_modification_time = std::to_string(modification_time.time_since_epoch().count());
-	}
-	catch (std::filesystem::filesystem_error e)
-	{
-		g_imgui_logger.add_line(ImGuiLoggerSeverity::IMGUI_LOGGER_ERROR,
-								"HIPKernelCompiler - Unable to open include file \"%s\" for option macros analyzing: %s", filepath.c_str(), e.what());
-
-		return std::unordered_set<std::string>();
-	}
-
-	{
-		// We don't to read into the cache while someone may be writing to it (at the end of this function)
-		// so we lock
-		std::lock_guard<std::mutex> lock(m_option_macro_cache_mutex);
-
-		auto cache_timestamp_find = m_filepath_to_options_macros_cache_timestamp.find(filepath);
-		if (cache_timestamp_find != m_filepath_to_options_macros_cache_timestamp.end() && cache_timestamp_find->second == file_modification_time)
-		{
-			// Cache hit
-			return m_filepath_to_option_macros_cache[filepath];
-		}
+		// Cache hit
+		return m_filepath_to_option_macros_cache[filepath];
 	}
 
 	std::unordered_set<std::string> option_macros;
@@ -293,10 +303,6 @@ std::unordered_set<std::string> GPUKernelCompiler::read_option_macro_of_file(con
 		g_imgui_logger.add_line(ImGuiLoggerSeverity::IMGUI_LOGGER_ERROR, "Could not open file \"%s\" for reading option macros used by that file: %s",
 								filepath.c_str(), strerror(errno));
 
-	// The cache is shared to all threads using this GPUKernelCompiler so we're locking that operation
-	// The lock is destroyed when the function returns
-	std::lock_guard<std::mutex> lock(m_option_macro_cache_mutex);
-
 	// Updating the cache
 	m_filepath_to_option_macros_cache[filepath]			   = option_macros;
 	m_filepath_to_options_macros_cache_timestamp[filepath] = file_modification_time;
@@ -309,6 +315,8 @@ std::string GPUKernelCompiler::get_additional_cache_key(GPUKernel& kernel)
 	m_additional_cache_key_started++;
 
 	std::unordered_set<std::string> already_processed_includes;
+	// Last modification time of each processed include, read while walking the include graph
+	std::unordered_map<std::string, std::string> includes_modification_times;
 	std::deque<std::string> yet_to_process_includes;
 	yet_to_process_includes.push_back(kernel.get_kernel_file_path());
 
@@ -326,8 +334,29 @@ std::string GPUKernelCompiler::get_additional_cache_key(GPUKernel& kernel)
 
 		already_processed_includes.insert(current_file);
 
-		std::unordered_set<std::string> new_includes;
-		read_includes_of_file(current_file, GPUKernel::COMMON_ADDITIONAL_KERNEL_INCLUDE_DIRS, new_includes);
+		std::vector<std::string> new_includes;
+		std::string file_modification_time;
+
+		// TODO this exception here should probably go up a level so that we can know that the kernel compilation failed --> set the kernel function to nullptr
+		// --> do try to launch the kernel (otherwise this will probably crash the driver)
+		try
+		{
+			new_includes = get_includes_of_file(current_file, file_modification_time);
+		}
+		catch (std::filesystem::filesystem_error e)
+		{
+			g_imgui_logger.add_line(ImGuiLoggerSeverity::IMGUI_LOGGER_ERROR,
+									"HIPKernelCompiler - Unable to open include file \"%s\" for shader cache validation: %s", current_file.c_str(), e.what());
+
+			m_additional_cache_key_ended++;
+			// Notifying the condition variable that's used to
+			// avoid exiting the application with ongoing IO operations
+			m_read_macros_cv.notify_all();
+
+			return "";
+		}
+
+		includes_modification_times[current_file] = file_modification_time;
 
 		for (const std::string& new_include : new_includes)
 			yet_to_process_includes.push_back(new_include);
@@ -339,28 +368,7 @@ std::string GPUKernelCompiler::get_additional_cache_key(GPUKernel& kernel)
 	std::string final_cache_key = "";
 
 	for (const std::string& include : already_processed_includes)
-	{
-		// TODO this exception here should probably go up a level so that we can know that the kernel compilation failed --> set the kernel function to nullptr
-		// --> do try to launch the kernel (otherwise this will probably crash the driver)
-		try
-		{
-			std::chrono::time_point modification_time = std::filesystem::last_write_time(include);
-
-			final_cache_key += std::to_string(modification_time.time_since_epoch().count());
-		}
-		catch (std::filesystem::filesystem_error e)
-		{
-			g_imgui_logger.add_line(ImGuiLoggerSeverity::IMGUI_LOGGER_ERROR,
-									"HIPKernelCompiler - Unable to open include file \"%s\" for shader cache validation: %s", include.c_str(), e.what());
-
-			m_additional_cache_key_ended++;
-			// Notifying the condition variable that's used to
-			// avoid exiting the application with ongoing IO operations
-			m_read_macros_cv.notify_all();
-
-			return "";
-		}
-	}
+		final_cache_key += includes_modification_times[include];
 
 	m_additional_cache_key_ended++;
 	// Notifying the condition variable that's used to
@@ -377,11 +385,12 @@ std::set<std::string> GPUKernelCompiler::get_option_macros_used_by_kernel(const 
 		// used for logging
 		m_precompiled_kernels_parsing_started++;
 
-	// Limiting the number of threads that can get in here at the same time otherwise we may
-	// get some "Too many files open!" error
-	m_read_macros_semaphore.acquire();
-
+	// The number of threads reading kernel files at the same time is limited by the cache mutexes held while
+	// 'get_includes_of_file()' and 'read_option_macro_of_file()' read a file, otherwise we may get some
+	// "Too many files open!" error. The include graph walks of the kernels compiled in parallel run concurrently
 	std::unordered_set<std::string> already_processed_includes;
+	// Last modification time of each processed include that could be read, filled while walking the include graph
+	std::unordered_map<std::string, std::string> includes_modification_times;
 	std::deque<std::string> yet_to_process_includes;
 	yet_to_process_includes.push_back(kernel.get_kernel_file_path());
 
@@ -403,8 +412,22 @@ std::set<std::string> GPUKernelCompiler::get_option_macros_used_by_kernel(const 
 
 		already_processed_includes.insert(current_file);
 
-		std::unordered_set<std::string> new_includes;
-		read_includes_of_file(current_file, GPUKernel::COMMON_ADDITIONAL_KERNEL_INCLUDE_DIRS, new_includes);
+		std::vector<std::string> new_includes;
+		std::string file_modification_time;
+
+		try
+		{
+			new_includes = get_includes_of_file(current_file, file_modification_time);
+		}
+		catch (std::filesystem::filesystem_error e)
+		{
+			g_imgui_logger.add_line(ImGuiLoggerSeverity::IMGUI_LOGGER_ERROR,
+									"HIPKernelCompiler - Unable to open include file \"%s\" for option macros analyzing: %s", current_file.c_str(), e.what());
+
+			continue;
+		}
+
+		includes_modification_times[current_file] = file_modification_time;
 
 		for (const std::string& new_include : new_includes)
 			yet_to_process_includes.push_back(new_include);
@@ -412,14 +435,14 @@ std::set<std::string> GPUKernelCompiler::get_option_macros_used_by_kernel(const 
 
 	std::set<std::string> option_macro_names;
 
-	for (const std::string& include : already_processed_includes)
+	for (const std::pair<const std::string, std::string>& include_and_modification_time : includes_modification_times)
 	{
-		std::unordered_set<std::string> include_option_macros = read_option_macro_of_file(include);
+		std::unordered_set<std::string> include_option_macros =
+			read_option_macro_of_file(include_and_modification_time.first, include_and_modification_time.second);
 		for (const std::string& option_macro : include_option_macros)
 			option_macro_names.insert(option_macro);
 	}
 
-	m_read_macros_semaphore.release();
 	m_read_macros_cv.notify_all();
 
 	if (kernel.is_precompiled())

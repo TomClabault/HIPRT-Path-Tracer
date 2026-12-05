@@ -9,9 +9,10 @@
 #include "Compiler/GPUKernel.h"
 
 #include <mutex>
-#include <semaphore>
+#include <string>
 #include <unordered_map>
 #include <unordered_set>
+#include <vector>
 #include <condition_variable>
 
 class GPUKernelCompiler
@@ -56,10 +57,26 @@ public:
 							   std::unordered_set<std::string>& output_includes);
 
 	/**
+	 * Returns the includes of the given file that can be found in 'GPUKernel::COMMON_ADDITIONAL_KERNEL_INCLUDE_DIRS', in the
+	 * iteration order of the set that 'read_includes_of_file()' fills for that file.
+	 *
+	 * The file is only read the first time its includes are asked for and after each modification of the file: all the kernels
+	 * compiled at startup walk mostly the same headers, which are then read once for all of them.
+	 *
+	 * 'file_modification_time' is set to the last modification time of the file, as a string.
+	 *
+	 * Throws std::filesystem::filesystem_error if the modification time of the file cannot be read
+	 */
+	std::vector<std::string> get_includes_of_file(const std::string& filepath, std::string& file_modification_time);
+
+	/**
 	 * Returns a list of the option macro used in the given file.
 	 * "Used" means that the option macro is used in #if, #ifdef or equivalent directives
+	 *
+	 * 'file_modification_time' is the last modification time of the file, as returned by 'get_includes_of_file()'.
+	 * The file is only read again if that modification time differs from the one of the last read
 	 */
-	std::unordered_set<std::string> read_option_macro_of_file(const std::string& filepath);
+	std::unordered_set<std::string> read_option_macro_of_file(const std::string& filepath, const std::string& file_modification_time);
 
 	/**
 	 * Returns a string that consists of the concatenation of the include dependencies of the given kernel.
@@ -120,7 +137,18 @@ public:
 	ShaderCacheUsageOverride get_shader_cache_usage_override() const;
 
 private:
+	struct FileIncludesCacheEntry
+	{
+		// Last modification time of the file when its includes were read
+		std::string modification_time;
+		// Includes of the file, see 'get_includes_of_file()'
+		std::vector<std::string> includes;
+	};
+
 	static void enable_compilation_warnings(std::shared_ptr<HIPRTOrochiCtx> hiprt_orochi_ctx, std::vector<std::string>& compiler_options);
+
+	// Cache that maps a filepath to the includes of that file, used by the include graph walks of all the kernels
+	std::unordered_map<std::string, FileIncludesCacheEntry> m_filepath_to_includes_cache;
 
 	// Cache that maps a filepath to the option macros that it contains.
 	// This saves us having to reparse the file to find the options macros
@@ -136,11 +164,10 @@ private:
 	std::mutex m_option_macro_cache_mutex;
 	std::mutex m_compile_mutex;
 
-	// Semaphore used by 'get_option_macros_used_by_kernel' so that not too many threads
-	// read kernel files at the same time: this can cause a "Too many files open" error
-	//
-	// Limiting to a number of maximum threads at a time
-	std::counting_semaphore<> m_read_macros_semaphore{ 1 };
+	// The cache mutexes are held while a file is read so that not too many threads
+	// read kernel files at the same time: this can cause a "Too many files open" error.
+	// A header included by many kernels compiled at the same time is also read only once
+	std::mutex m_includes_cache_mutex;
 	std::condition_variable m_read_macros_cv;
 
 	// Counters for logging the progress of background kernel precompilation
