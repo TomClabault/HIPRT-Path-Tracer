@@ -252,10 +252,9 @@ private:
 	/**
 	 * Multi-sample output of the union domain reuse (Device/includes/ReSTIR/PT/MultiSampleOutput.h, ReSTIRPTMultiSampleOutput.cpp).
 	 *
-	 * Number of passes whose candidates are kept: 0 when the kernels are not compiled with the multi-sample output (ReSTIR_PT_MultiSampleOutput), when
-	 * the spatial reuse does not take the union domain path or when the output is tied to a delta replay shift that cannot run
-	 * (ReSTIRPTMultiSampleOutputSettings::only_with_delta_replay), otherwise the pass of the reconnection shift and the passes of the levels of the delta
-	 * replay shift
+	 * Number of passes whose candidates are kept: 0 when the kernels are not compiled with the multi-sample output (ReSTIR_PT_MultiSampleOutput) or when
+	 * the spatial reuse does not take the union domain path, otherwise the pass of the reconnection shift and the passes of the levels of the delta replay
+	 * shift
 	 */
 	int get_multi_sample_output_pass_count(const HIPRTRenderData& render_data, GPUKernelCompilerOptions& compiler_options) const;
 	bool multi_sample_output_active(const HIPRTRenderData& render_data, GPUKernelCompilerOptions& compiler_options) const;

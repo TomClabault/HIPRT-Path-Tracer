@@ -26,11 +26,6 @@
  */
 struct ReSTIRPTMultiSampleOutputSettings
 {
-	// Host only: the multi-sample output only runs in the frames where the delta replay shift runs (its automatic switch included), so it is off on
-	// the scenes without mirror-like surfaces, whose frames are then those of the single-sample output: there, the evaluations of the candidates in
-	// the shading mostly cost more than they gain
-	bool only_with_delta_replay = true;
-
 	// Per pass (index ReSTIRPTDeltaReplaySettings::current_level), per pixel: the candidate mask (RESTIR_PT_MULTI_SAMPLE_OUTPUT_* bits), then per slot
 	// (RESTIR_PT_MULTI_SAMPLE_OUTPUT_SLOT_COUNT slots per pixel, slot-major) the pixel whose input reservoir holds the sample of the candidate and its output
 	// coefficient. nullptr when the multi-sample output does not run this frame: the resolve kernel of the pass writes no candidate and the shading
