@@ -4080,6 +4080,29 @@ void ImGuiSettingsWindow::draw_ReSTIR_PT_glossy_replay_panel()
 		ImGuiRenderer::show_help_marker("How many pixels of the domain (one replayed ray and one visibility ray each) estimate the MIS weight of the own "
 										"sample of the pixel.");
 
+		if (ImGui::SliderFloat("Automatic switch threshold##glossy replay", &glossy_replay_settings.auto_minimum_donor_share, 0.0f, 1.0f, "%.3f",
+							   ImGuiSliderFlags_AlwaysClamp))
+			m_render_window->set_render_dirty(true);
+		ImGuiRenderer::show_help_marker(
+			"The first frame after a reset runs the shift and measures the share of the pixels that have a glossy sample the shift can reuse. Below "
+			"this share, the shift stays off until the next reset (the frames are then those of the reconnection shift): on scenes with few "
+			"glossy surfaces, the passes of the shift would only cost. 0 keeps the shift always on.");
+
+		std::shared_ptr<ReSTIRPTRenderPass> restir_pt_render_pass = m_renderer->get_ReSTIR_PT_render_pass();
+
+		if (restir_pt_render_pass != nullptr && use_glossy_replay_shift && glossy_replay_used && glossy_replay_settings.auto_minimum_donor_share > 0.0f)
+		{
+			ReSTIRPTRenderPass::GlossyReplayAutoState auto_state = restir_pt_render_pass->get_glossy_replay_auto_state();
+			float donor_share									 = restir_pt_render_pass->get_glossy_replay_auto_donor_share();
+
+			if (auto_state == ReSTIRPTRenderPass::GlossyReplayAutoState::ON)
+				ImGui::Text("Automatic switch: on (%.2f %% of the pixels are donors)", donor_share * 100.0f);
+			else if (auto_state == ReSTIRPTRenderPass::GlossyReplayAutoState::OFF)
+				ImGui::Text("Automatic switch: off (%.2f %% of the pixels are donors)", donor_share * 100.0f);
+			else
+				ImGui::Text("Automatic switch: measuring");
+		}
+
 		ImGui::EndDisabled();
 
 		ImGui::TreePop();
