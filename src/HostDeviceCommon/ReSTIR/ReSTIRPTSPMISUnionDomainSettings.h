@@ -42,6 +42,22 @@ struct ReSTIRPTSPMISUnionDomainSettings
 	// neighbor_count), see the neighbor selection of SpatialSPMISUnionDomain.h. Clamped to [1, RESTIR_PT_SPMIS_UNION_DOMAIN_MAX_VISIBILITY_POOL_SIZE]
 	int visibility_pool_size = 5;
 
+	// Host only, automatic switch of the neighbor budget: when > 0, the first frame after a reset renders with total_neighbor_budget and measures the
+	// share of its lit pixels whose luminance is near-black compared to the pixels around them. Below this share, the budget is
+	// budget_switch_total_neighbor_budget until the next reset, total_neighbor_budget otherwise.
+	//
+	// More candidates only pay where most pixels already receive a sample worth shading: where many pixels are near-black at one sample per pixel,
+	// the error is made of the pixels without any valid sample, which more candidates among the same neighbors do not change, while the candidates
+	// cost the same in every pixel
+	float budget_switch_maximum_near_black_share = 0.045f;
+	// Total neighbor budget of the scenes where the automatic switch picks it
+	int budget_switch_total_neighbor_budget = 128;
+
+	// Set by the renderer every frame: the total neighbor budget picked by the automatic switch, 0 when it picked none (total_neighbor_budget is used)
+	int switched_total_neighbor_budget = 0;
+	// Lit pixels and near-black lit pixels of the frame that the automatic switch measures. Set by the renderer while it measures, nullptr otherwise
+	unsigned int* budget_switch_counters = nullptr;
+
 	// For every pixel with a non-zero spatial reuse input reservoir, RESTIR_PT_SPMIS_UNION_DOMAIN_NEIGHBOR_RECORD_FLOAT_COUNT floats at the slot of the
 	// pixel in its cell (same indexing as pixel_indices_sorted), built every frame by ReSTIR_PT_SPMIS_BuildNeighborRecords
 	float* neighbor_records = nullptr;
