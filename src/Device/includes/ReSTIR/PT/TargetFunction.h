@@ -226,9 +226,8 @@ HIPRT_HOST_DEVICE HIPRT_FORCEINLINE float ReSTIR_PT_evaluate_target_function_at_
 																			 surface_shading_point, surface_shading_normal, incident_light_direction,
 																			 cosine_term RESTIR_PT_DELTA_REPLAY_PIXEL_INDEX_ARGUMENT(surface_pixel_index));
 		if (decision == RESTIR_PT_TARGET_FUNCTION_BSDF_APPROXIMATION_CHEAP_PATH)
-			approximation_value =
-				ReSTIR_PT_target_function_bsdf_approximation_cheap_path_value(render_data, sample, surface_pixel_index, surface_shading_point,
-																			  surface_shading_normal, incident_light_direction, cosine_term, atNeighborPixel);
+			approximation_value = ReSTIR_PT_target_function_bsdf_approximation_cheap_path_value(render_data, sample, surface_pixel_index, surface_shading_point,
+																								surface_shading_normal, incident_light_direction, cosine_term);
 		else if (decision == RESTIR_PT_TARGET_FUNCTION_BSDF_APPROXIMATION_FALLBACK)
 		{
 			// A neighbor pixel term may be zero where the target function is not (see the top of SpatialTargetFunctionBSDFApproximation.h): the fallback

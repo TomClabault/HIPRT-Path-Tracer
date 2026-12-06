@@ -33,8 +33,7 @@
  * target function is > 0, and the probes and the own terms use the same
  * function of (sample, pixel). The group-wise MIS weights then stay a partition of unity and the spatial reuse stays unbiased, whatever the approximation
  * values are on that support.
- * Exception: a metal lobe with F0 = 0 (RESTIR_PT_TARGET_FUNCTION_BSDF_APPROXIMATION_ZERO_F0_SCHLICK_THRESHOLD) is zero on a slightly wider cone than the
- * BSDF at the pixels of the reuse domain and > 0 on that cone at the center pixel, which is what the unbiasedness needs (see below).
+ * A metal lobe is zero where the Fresnel of the code is (RESTIR_PT_TARGET_FUNCTION_BSDF_APPROXIMATION_METAL_ZERO_FRESNEL_THRESHOLD).
  *
  * The unbiasedness only needs part of that invariant. For every path y of the center pixel with a non-zero integrand, the MIS weights of the pixels that
  * can produce y must sum to 1, with each term a single function of (sample, pixel) in the own terms and in the probes:
@@ -90,7 +89,7 @@
  *	  specular lobe alone is strictly positive (ReSTIR_PT_target_function_bsdf_approximation_strictly_positive_glossy_base())
  *	- metal: metallic 1, no second roughness, no retro reflection, no coat / sheen / thin film / transmission and, when not perfectly smooth, anisotropy 0,
  *	  F82 = F90 = (1, 1, 1), F90 falloff exponent 5 and every base color channel >= 1e-6 (the metal Fresnel is then Schlick with F0 = base color) or
- *	  every base color channel < 1e-6 (the lobe then takes F0 = 0, see RESTIR_PT_TARGET_FUNCTION_BSDF_APPROXIMATION_ZERO_F0_SCHLICK_THRESHOLD)
+ *	  every base color channel < 1e-6 (the lobe then takes F0 = 0, see RESTIR_PT_TARGET_FUNCTION_BSDF_APPROXIMATION_METAL_ZERO_FRESNEL_THRESHOLD)
  *	- metallic blend: metallic in (0, 1), the conditions of the dielectric class, no second roughness, no retro reflection and, when not perfectly smooth,
  *	  the default metal Fresnel of the metal class. Its lobe has the metal form, see ReSTIR_PT_target_function_bsdf_approximation_lobe_from_material()
  *	- smooth transmissive dielectric (reconnection vertices only): perfectly smooth, metallic 0, specular transmission t in (0, 1], no diffuse transmission,
@@ -202,14 +201,10 @@ HIPRT_DEVICE BSDFIncidentLightInfo ReSTIR_PT_target_function_neighbor_sample_inc
 // The principled approximation values are floored at this value where the target function is known to be > 0 so that their support stays exact
 #define RESTIR_PT_TARGET_FUNCTION_BSDF_APPROXIMATION_VALUE_FLOOR 1.0e-30f
 
-// Metal lobe with F0 = 0 (metal class with every base color channel < 1e-6): adobe_f82_tint_fresnel() returns 0 when the Schlick term of every channel is
-// below 1e-8, which for F0 < 1e-8 happens on the cone (1 - LoH)^5 < 1e-8 around the direction L = V, not only at LoH = 1. The Schlick weight
-// (1 - LoH)^5 of the lobe is set to zero below this threshold at the pixels of the reuse domain, which must be zero wherever the target function is: twice
-// the threshold of the code keeps a margin over the different floating point evaluations of LoH (15 % on 1 - LoH). The center pixel, which must be > 0
-// wherever the integrand is, floors it at RESTIR_PT_TARGET_FUNCTION_BSDF_APPROXIMATION_VALUE_FLOOR instead. Off that cone, the lobe is the Fresnel of the
-// code. Every metal lobe whose decoded F0 is 0 takes these rules: a lobe whose quantized F0 rounded to 0 then loses a little of its support at the pixels
-// of the domain, which is harmless
-#define RESTIR_PT_TARGET_FUNCTION_BSDF_APPROXIMATION_ZERO_F0_SCHLICK_THRESHOLD 2.0e-8f
+// adobe_f82_tint_fresnel() returns 0 when the Schlick term of every channel is below this value. With F0 = 0 (metal class with every base color channel
+// < 1e-6), that is the cone (1 - LoH)^5 < 1e-8 around the direction L = V: the metal lobe is zero there too, as the BSDF. A lobe with F0 >= 1e-6 never
+// gets below it
+#define RESTIR_PT_TARGET_FUNCTION_BSDF_APPROXIMATION_METAL_ZERO_FRESNEL_THRESHOLD 1.0e-8f
 // The cosine of the Lambertian own terms is floored at this value where the target function is known to be > 0 (a stored target function evaluated with a
 // cosine that rounds to 0 here)
 #define RESTIR_PT_TARGET_FUNCTION_BSDF_APPROXIMATION_COSINE_FLOOR 1.0e-8f
@@ -407,7 +402,7 @@ HIPRT_DEVICE int ReSTIR_PT_target_function_bsdf_approximation_material_class(con
 
 		// Mixed channels are left out: at LoH = 1, the Fresnel of a channel below 1e-6 is its tiny F0 while the luminance of F0 keeps the lobe positive,
 		// and a radiance on that channel alone would give a zero target function. Every channel < 1e-6 takes the lobe with F0 = 0
-		// (RESTIR_PT_TARGET_FUNCTION_BSDF_APPROXIMATION_ZERO_F0_SCHLICK_THRESHOLD)
+		// (RESTIR_PT_TARGET_FUNCTION_BSDF_APPROXIMATION_METAL_ZERO_FRESNEL_THRESHOLD)
 		bool positive_base_color = material.base_color.r >= 1.0e-6f && material.base_color.g >= 1.0e-6f && material.base_color.b >= 1.0e-6f;
 		bool zero_base_color	 = material.base_color.r < 1.0e-6f && material.base_color.g < 1.0e-6f && material.base_color.b < 1.0e-6f;
 		if (!positive_base_color && !zero_base_color)
@@ -544,8 +539,7 @@ HIPRT_DEVICE float3_t ReSTIR_PT_target_function_bsdf_approximation_isotropic_loc
 
 /**
  * Value of a lobe at a pair of directions (see the top of this file). 'view_cosine' and 'light_cosine' are > 0. 'reconnection_side': the
- * (1 - F_d(NoV)) factor is evaluated here instead of being folded in the lobe. 'domain_pixel': the value is a term of a pixel of the reuse domain other
- * than the center pixel, which only changes a metal lobe with F0 = 0 (RESTIR_PT_TARGET_FUNCTION_BSDF_APPROXIMATION_ZERO_F0_SCHLICK_THRESHOLD)
+ * (1 - F_d(NoV)) factor is evaluated here instead of being folded in the lobe
  */
 HIPRT_DEVICE float ReSTIR_PT_target_function_bsdf_approximation_lobe_value(const HIPRTRenderData& render_data,
 																		   const ReSTIRPTTargetFunctionBSDFApproximationLobe& lobe,
@@ -554,8 +548,7 @@ HIPRT_DEVICE float ReSTIR_PT_target_function_bsdf_approximation_lobe_value(const
 																		   const float3_t& light_direction,
 																		   float view_cosine,
 																		   float light_cosine,
-																		   bool reconnection_side,
-																		   bool domain_pixel)
+																		   bool reconnection_side)
 {
 	float value = lobe.unattenuated_diffuse;
 
@@ -584,19 +577,11 @@ HIPRT_DEVICE float ReSTIR_PT_target_function_bsdf_approximation_lobe_value(const
 		float fresnel;
 		if (lobe.metal)
 		{
-			float schlick_weight = hippt::pow_5(1.0f - hippt::clamp(1.0e-8f, 1.0f, light_half_cosine));
-
-			// adobe_f82_tint_fresnel() with F82 = F90 = 1 and exponent 5: Schlick, linear in F0 (luminance of F0)
-			fresnel = lobe.fresnel_parameter + (1.0f - lobe.fresnel_parameter) * schlick_weight;
-
-			// F0 = 0: the Fresnel of the code is zero on a cone around L = V, see RESTIR_PT_TARGET_FUNCTION_BSDF_APPROXIMATION_ZERO_F0_SCHLICK_THRESHOLD
-			if (lobe.fresnel_parameter == 0.0f)
-			{
-				if (domain_pixel)
-					fresnel = schlick_weight < RESTIR_PT_TARGET_FUNCTION_BSDF_APPROXIMATION_ZERO_F0_SCHLICK_THRESHOLD ? 0.0f : schlick_weight;
-				else
-					fresnel = hippt::max(schlick_weight, RESTIR_PT_TARGET_FUNCTION_BSDF_APPROXIMATION_VALUE_FLOOR);
-			}
+			// adobe_f82_tint_fresnel() with F82 = F90 = 1 and exponent 5: Schlick, linear in F0 (luminance of F0), and zero below the threshold of its
+			// quick exit
+			fresnel = lobe.fresnel_parameter + (1.0f - lobe.fresnel_parameter) * hippt::pow_5(1.0f - hippt::clamp(1.0e-8f, 1.0f, light_half_cosine));
+			if (fresnel < RESTIR_PT_TARGET_FUNCTION_BSDF_APPROXIMATION_METAL_ZERO_FRESNEL_THRESHOLD)
+				fresnel = 0.0f;
 		}
 		else
 			fresnel = full_fresnel_dielectric(light_half_cosine, lobe.fresnel_parameter);
@@ -912,8 +897,7 @@ HIPRT_DEVICE HIPRT_FORCEINLINE float ReSTIR_PT_target_function_bsdf_approximatio
 																								   const float3_t& shading_point,
 																								   const float3_t& shading_normal,
 																								   const float3_t& incident_light_direction,
-																								   float cosine_term,
-																								   bool domain_pixel)
+																								   float cosine_term)
 {
 #if ReSTIR_PT_DeltaReplayShift == KERNEL_OPTION_TRUE
 	float3_t view_direction = hippt::normalize(render_data.g_buffer.get_view_origin(render_data.current_camera.position, pixel_index) - shading_point);
@@ -926,7 +910,7 @@ HIPRT_DEVICE HIPRT_FORCEINLINE float ReSTIR_PT_target_function_bsdf_approximatio
 		ReSTIR_PT_target_function_bsdf_approximation_decode_pixel_lobe(render_data.g_buffer.target_function_bsdf_approximation_lobe_records[pixel_index]);
 
 	return ReSTIR_PT_target_function_bsdf_approximation_lobe_value(render_data, lobe, shading_normal, view_direction, incident_light_direction, view_cosine,
-																   cosine_term, false, domain_pixel);
+																   cosine_term, false);
 }
 
 /**
@@ -935,8 +919,7 @@ HIPRT_DEVICE HIPRT_FORCEINLINE float ReSTIR_PT_target_function_bsdf_approximatio
  */
 HIPRT_DEVICE HIPRT_FORCEINLINE float ReSTIR_PT_target_function_bsdf_approximation_rc_side_value(const HIPRTRenderData& render_data,
 																								const ReSTIRPTReservoirSample& sample,
-																								const float3_t& shading_point,
-																								bool domain_pixel)
+																								const float3_t& shading_point)
 {
 	if (sample.di_sample)
 		return 1.0f;
@@ -949,7 +932,7 @@ HIPRT_DEVICE HIPRT_FORCEINLINE float ReSTIR_PT_target_function_bsdf_approximatio
 	ReSTIRPTTargetFunctionBSDFApproximationLobe lobe = ReSTIR_PT_target_function_bsdf_approximation_decode_sample_lobe(sample);
 
 	return ReSTIR_PT_target_function_bsdf_approximation_lobe_value(render_data, lobe, rc_vertex_shading_normal, view_direction,
-																   sample.rc_vertex_incident_light_direction, view_cosine, light_cosine, true, domain_pixel);
+																   sample.rc_vertex_incident_light_direction, view_cosine, light_cosine, true);
 }
 
 /**
@@ -1092,8 +1075,7 @@ HIPRT_DEVICE HIPRT_FORCEINLINE int ReSTIR_PT_target_function_bsdf_approximation_
 
 /**
  * Approximation value of a pair (sample, pixel) on the cheap path (ReSTIR_PT_target_function_bsdf_approximation_decision() returned
- * RESTIR_PT_TARGET_FUNCTION_BSDF_APPROXIMATION_CHEAP_PATH). 'domain_pixel': the pixel is a pixel of the reuse domain other than the center pixel (see
- * ReSTIR_PT_target_function_bsdf_approximation_lobe_value())
+ * RESTIR_PT_TARGET_FUNCTION_BSDF_APPROXIMATION_CHEAP_PATH)
  *
  * Forced inline for the reason given above ReSTIR_PT_target_function_bsdf_approximation_pixel_side_value()
  */
@@ -1103,16 +1085,15 @@ HIPRT_DEVICE HIPRT_FORCEINLINE float ReSTIR_PT_target_function_bsdf_approximatio
 																								   const float3_t& shading_point,
 																								   const float3_t& shading_normal,
 																								   const float3_t& incident_light_direction,
-																								   float cosine_term,
-																								   bool domain_pixel)
+																								   float cosine_term)
 {
 #if BSDFKernelModel == BSDF_LAMBERTIAN
 	return cosine_term;
 #else
 	float pixel_side_value = ReSTIR_PT_target_function_bsdf_approximation_pixel_side_value(render_data, pixel_index, shading_point, shading_normal,
-																						   incident_light_direction, cosine_term, domain_pixel);
+																						   incident_light_direction, cosine_term);
 
-	return pixel_side_value * ReSTIR_PT_target_function_bsdf_approximation_rc_side_value(render_data, sample, shading_point, domain_pixel);
+	return pixel_side_value * ReSTIR_PT_target_function_bsdf_approximation_rc_side_value(render_data, sample, shading_point);
 #endif // #if BSDFKernelModel == BSDF_LAMBERTIAN
 }
 
@@ -1178,7 +1159,7 @@ HIPRT_DEVICE HIPRT_FORCEINLINE float ReSTIR_PT_target_function_bsdf_approximatio
 	float pixel_side_value = clamped_cosine_term * hippt::M_INV_PI;
 	if ((pixel_flags & RESTIR_PT_TARGET_FUNCTION_BSDF_APPROXIMATION_CLASS_FLAG) != 0 && cosine_term > 0.0f)
 		pixel_side_value = ReSTIR_PT_target_function_bsdf_approximation_pixel_side_value(render_data, pixel_index, shading_point, shading_normal,
-																						 incident_light_direction, clamped_cosine_term, false);
+																						 incident_light_direction, clamped_cosine_term);
 
 	float rc_side_value = 1.0f;
 	if (!sample.di_sample && !sample.is_envmap_path())
@@ -1202,7 +1183,7 @@ HIPRT_DEVICE HIPRT_FORCEINLINE float ReSTIR_PT_target_function_bsdf_approximatio
 
 			rc_side_value = ReSTIR_PT_target_function_bsdf_approximation_lobe_value(
 				render_data, rc_vertex_lobe, rc_vertex_shading_normal, rc_vertex_view_direction, sample.rc_vertex_incident_light_direction,
-				hippt::max(rc_vertex_view_cosine, RESTIR_PT_TARGET_FUNCTION_BSDF_APPROXIMATION_COSINE_THRESHOLD), clamped_rc_vertex_light_cosine, true, false);
+				hippt::max(rc_vertex_view_cosine, RESTIR_PT_TARGET_FUNCTION_BSDF_APPROXIMATION_COSINE_THRESHOLD), clamped_rc_vertex_light_cosine, true);
 		}
 	}
 
@@ -1285,7 +1266,7 @@ HIPRT_DEVICE HIPRT_FORCEINLINE float ReSTIR_PT_target_function_bsdf_approximatio
 	float own_term_value = 0.0f;
 	if (decision == RESTIR_PT_TARGET_FUNCTION_BSDF_APPROXIMATION_CHEAP_PATH)
 		own_term_value = ReSTIR_PT_target_function_bsdf_approximation_cheap_path_value(render_data, sample, pixel_index, shading_point, shading_normal,
-																					   incident_light_direction, cosine_term, false);
+																					   incident_light_direction, cosine_term);
 
 	if (decision == RESTIR_PT_TARGET_FUNCTION_BSDF_APPROXIMATION_FALLBACK || !(own_term_value > 0.0f))
 	{
