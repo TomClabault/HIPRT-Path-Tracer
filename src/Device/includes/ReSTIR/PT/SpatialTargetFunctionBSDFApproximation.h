@@ -46,7 +46,8 @@
  *	  such a path contributes zero whatever its weight
  * The approximation at the pixels of the domain (ReSTIR_PT_evaluate_target_function_at_pixel() with 'atNeighborPixel') is therefore zero on the fallback,
  * without evaluating the BSDFs. Only the center pixel evaluates the fallback. It is also zero for a sample that took a perfectly smooth lobe, which these
- * pixels cannot produce off its delta peak (ReSTIR_PT_target_function_bsdf_approximation_domain_pixel_delta_lobe())
+ * pixels cannot produce off its delta peak: at its reconnection vertex (ReSTIR_PT_target_function_bsdf_approximation_domain_pixel_delta_lobe()) or at the
+ * visible point of the pixel that produced it (ReSTIR_PT_target_function_bsdf_approximation_visible_point_delta_lobe(), tested by the kernels)
  *
  * With ReSTIR_PT_UnionDomainCheapCenterFallback, the fallback of the center pixel is a stand-in built from the analytic lobes of the pair
  * (ReSTIR_PT_target_function_bsdf_approximation_center_fallback_stand_in()), always > 0: no BSDF is evaluated at all. The center pixel terms then keep
@@ -1001,22 +1002,40 @@ HIPRT_DEVICE HIPRT_FORCEINLINE bool ReSTIR_PT_target_function_bsdf_approximation
 }
 
 /**
- * True when the sample took a perfectly smooth lobe that a pixel of the reuse domain only produces on its delta peak: a delta trigger label
- * (RESTIR_PT_TARGET_FUNCTION_BSDF_APPROXIMATION_DELTA_TRIGGER_INFOS) at the visible point of a pixel whose analytic lobe is perfectly smooth, or at a
- * reconnection vertex whose analytic lobe is perfectly smooth. Such a lobe is sampled exactly along its mirror direction, so a pixel of the domain cannot
- * produce the sample off its peak, and on its peak the pair takes the fallback, which is zero there: the term of that pixel is zero.
+ * True when the sample took the perfectly smooth analytic lobe of the pixel that produced it, at the visible point of that pixel: a delta trigger label
+ * (RESTIR_PT_TARGET_FUNCTION_BSDF_APPROXIMATION_DELTA_TRIGGER_INFOS) at the visible point and the smooth lobe flag in 'sample_pixel_flags', the flags of
+ * the pixel that produced the sample (the input reservoirs of the union domain reuse are the initial candidates of their own pixel). Such a lobe is
+ * sampled exactly along its mirror direction, so a pixel of the domain cannot produce the sample off its peak, and on its peak the pair takes the
+ * fallback, which is zero there: the terms of the sample at the pixels of the domain are zero. The kernels skip them: no canonical probe, a zero own
+ * term for the sample of a neighbor.
  *
  * The canonical sample is then the only producer of its delta-peak paths and its MIS weight must be 1 on them. A positive term at the pixels of the domain
  * (the analytic lobe off the peak) would keep a share c_c p_c / (c_c p_c + C / g x sum of p_j) of that contribution, which only holds when the own term
  * p_c carries the delta value of the BSDF: the stand-in of the cheap center fallback does not
+ *
+ * The flags are those of the pixel that produced the sample, not those of the pixel of the domain where a term is evaluated. A rough lobe labels its
+ * samples with the same trigger infos as a perfectly smooth one, so at a perfectly smooth pixel of the domain the trigger label of a sample of a rough lobe
+ * says nothing about the path, which is on no delta peak. A term zeroed there would depend on the pixel that produced the path and not on the path: the
+ * probes of a path at that pixel would be zero while the own terms of the samples that the pixel itself produces along that path (with another label)
+ * are positive, and the MIS weights would sum above 1
  */
-HIPRT_DEVICE HIPRT_FORCEINLINE bool ReSTIR_PT_target_function_bsdf_approximation_domain_pixel_delta_lobe(const ReSTIRPTReservoirSample& sample,
-																										 unsigned int pixel_flags)
+HIPRT_DEVICE HIPRT_FORCEINLINE bool ReSTIR_PT_target_function_bsdf_approximation_visible_point_delta_lobe(const ReSTIRPTReservoirSample& sample,
+																										  unsigned int sample_pixel_flags)
 {
-	if ((pixel_flags & RESTIR_PT_TARGET_FUNCTION_BSDF_APPROXIMATION_SMOOTH_LOBE_FLAG) != 0 &&
-		(sample.incident_light_info_at_visible_point & RESTIR_PT_TARGET_FUNCTION_BSDF_APPROXIMATION_DELTA_TRIGGER_INFOS) != 0)
-		return true;
+	return (sample_pixel_flags & RESTIR_PT_TARGET_FUNCTION_BSDF_APPROXIMATION_SMOOTH_LOBE_FLAG) != 0 &&
+		   (sample.incident_light_info_at_visible_point & RESTIR_PT_TARGET_FUNCTION_BSDF_APPROXIMATION_DELTA_TRIGGER_INFOS) != 0;
+}
 
+/**
+ * True when the sample took a perfectly smooth lobe at its reconnection vertex, which a pixel of the reuse domain only produces on its delta peak: a delta
+ * trigger label (RESTIR_PT_TARGET_FUNCTION_BSDF_APPROXIMATION_DELTA_TRIGGER_INFOS) at a reconnection vertex whose analytic lobe is perfectly smooth (the
+ * smooth bit of the sample). Such a lobe is sampled exactly along its mirror direction, so a pixel of the domain cannot produce the sample off its peak,
+ * and on its peak the pair takes the fallback, which is zero there: the term of that pixel is zero. The label and the smooth bit both belong to the
+ * reconnection vertex of the sample: the same function of the path at every pixel. The visible point is tested by the kernels, which know the pixel that
+ * produced the sample (ReSTIR_PT_target_function_bsdf_approximation_visible_point_delta_lobe())
+ */
+HIPRT_DEVICE HIPRT_FORCEINLINE bool ReSTIR_PT_target_function_bsdf_approximation_domain_pixel_delta_lobe(const ReSTIRPTReservoirSample& sample)
+{
 	return !sample.di_sample && (sample.target_function_bsdf_approximation_flags & RESTIR_PT_TARGET_FUNCTION_BSDF_APPROXIMATION_SMOOTH_LOBE_FLAG) != 0 &&
 		   (sample.incident_light_info_at_sample_point & RESTIR_PT_TARGET_FUNCTION_BSDF_APPROXIMATION_DELTA_TRIGGER_INFOS) != 0;
 }

@@ -83,6 +83,12 @@ HIPRT_DEVICE HIPRT_FORCEINLINE void spmis_union_domain_shadow_split_weights_pixe
 			// Shift and resampling weight of the chosen neighbor
 			ReSTIRPTReservoir neighbor_reservoir = input_reservoir_buffer[neighbor_pixel_index];
 
+			// A sample that took the perfectly smooth lobe of the neighbor pixel has a zero own term at the neighbor
+			// (ReSTIR_PT_target_function_bsdf_approximation_visible_point_delta_lobe()): zero MIS weight, zero resampling weight, never selected
+			unsigned int neighbor_pixel_flags = render_data.g_buffer.shading_normals[neighbor_pixel_index].get_padding();
+			if (ReSTIR_PT_target_function_bsdf_approximation_visible_point_delta_lobe(neighbor_reservoir.sample, neighbor_pixel_flags))
+				continue;
+
 			float shift_mapping_jacobian = 1.0f;
 			if (neighbor_reservoir.UCW > 0.0f && !neighbor_reservoir.sample.is_envmap_path())
 				shift_mapping_jacobian = get_jacobian_determinant_reconnection_shift(

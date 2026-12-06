@@ -205,8 +205,10 @@ HIPRT_HOST_DEVICE HIPRT_FORCEINLINE float ReSTIR_PT_evaluate_target_function_at_
 
 	if constexpr (atNeighborPixel)
 	{
-		// A smooth lobe sampled by the sample: a pixel of the reuse domain can only produce it on its delta peak, where its term is zero anyway
-		if (ReSTIR_PT_target_function_bsdf_approximation_domain_pixel_delta_lobe(sample, surface_packed_shading_normal.get_padding()))
+		// A smooth lobe sampled by the sample at its reconnection vertex: a pixel of the reuse domain can only produce it on its delta peak, where its term
+		// is zero anyway. A smooth lobe sampled at the visible point of the pixel that produced the sample is tested by the kernels, which know that pixel
+		// (ReSTIR_PT_target_function_bsdf_approximation_visible_point_delta_lobe())
+		if (ReSTIR_PT_target_function_bsdf_approximation_domain_pixel_delta_lobe(sample))
 			return 0.0f;
 	}
 

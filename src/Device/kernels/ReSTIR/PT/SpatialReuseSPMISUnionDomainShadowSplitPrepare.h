@@ -263,7 +263,12 @@ HIPRT_DEVICE HIPRT_FORCEINLINE void spmis_union_domain_shadow_split_prepare_pixe
 		if (canonical_center_fallback_stand_in)
 			prepare_flags |= RESTIR_PT_SPMIS_UNION_DOMAIN_SHADOW_SPLIT_CANONICAL_STAND_IN_BIT;
 
-		int probe_count = hippt::min(canonical_group_count * RESTIR_PT_SPMIS_UNION_DOMAIN_MIS_GROUP_SIZE, RESTIR_PT_SPMIS_UNION_DOMAIN_USTAT_MAX_PROBES);
+		// A canonical sample that took the perfectly smooth lobe of the center pixel has zero terms at the pixels of the domain: no probe, the weights kernel
+		// reads zero probes and the MIS weight is 1 (ReSTIR_PT_target_function_bsdf_approximation_visible_point_delta_lobe())
+		unsigned int center_pixel_flags = render_data.g_buffer.shading_normals[center_pixel_index].get_padding();
+		int probe_count					= 0;
+		if (!ReSTIR_PT_target_function_bsdf_approximation_visible_point_delta_lobe(center_pixel_reservoir.sample, center_pixel_flags))
+			probe_count = hippt::min(canonical_group_count * RESTIR_PT_SPMIS_UNION_DOMAIN_MIS_GROUP_SIZE, RESTIR_PT_SPMIS_UNION_DOMAIN_USTAT_MAX_PROBES);
 
 		// Pixels of the deduplicated probes, only read for the probes that have a ray bit
 		unsigned int probe_pixel_indices[RESTIR_PT_SPMIS_UNION_DOMAIN_SHADOW_SPLIT_DEDUPLICATED_CANONICAL_PROBES];
