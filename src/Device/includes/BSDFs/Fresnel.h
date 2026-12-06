@@ -8,6 +8,9 @@
 
 #include "HostDeviceCommon/Color.h"
 
+// full_fresnel_dielectric() returns 0 (no Fresnel) when the relative eta is closer to 1 than this: an ior in [1, 1 + this) reflects nothing
+#define FRESNEL_DIELECTRIC_NO_FRESNEL_ETA_THRESHOLD 1.0e-4f
+
 HIPRT_DEVICE static float F0_from_eta(float eta_t, float eta_i)
 {
 	float nume_F0  = (eta_t - eta_i);
@@ -40,7 +43,7 @@ HIPRT_DEVICE static ColorRGB32F fresnel_schlick(ColorRGB32F F0, float angle)
  */
 HIPRT_DEVICE static float full_fresnel_dielectric(float cos_theta_i, float relative_eta)
 {
-	if (hippt::abs(1.0f - relative_eta) < 1.0e-4f)
+	if (hippt::abs(1.0f - relative_eta) < FRESNEL_DIELECTRIC_NO_FRESNEL_ETA_THRESHOLD)
 		// relative_eta of 1, no fresnel
 		return 0.0f;
 

@@ -260,8 +260,9 @@ HIPRT_DEVICE bool ReSTIR_PT_target_function_bsdf_approximation_enabled(const HIP
  * without a coat
  *
  * With a zero channel in the base color (a black dielectric), the diffuse layer is zero on that channel and the specular GGX lobe must be strictly positive
- * on its own: not perfectly smooth, Fresnel of an IOR > 1 (> 0 at every angle) and a specular tint > 0 on every channel. The lobe of the approximation then
- * has its specular term only (zero diffuse coefficients), as the BSDF
+ * on its own: not perfectly smooth, Fresnel of an IOR at or above 1 + FRESNEL_DIELECTRIC_NO_FRESNEL_ETA_THRESHOLD (> 0 at every angle,
+ * full_fresnel_dielectric() is zero below) and a specular tint > 0 on every channel. The lobe of the approximation then has its specular term only (zero
+ * diffuse coefficients), as the BSDF
  *
  * Forced inline: out of line, the material passed by reference would live in scratch memory in the initial candidates kernels, and every field read here
  * would be a scratch load
@@ -286,11 +287,13 @@ HIPRT_DEVICE HIPRT_FORCEINLINE bool ReSTIR_PT_target_function_bsdf_approximation
 		return true;
 
 	// A base color with a zero channel (a black dielectric): the specular GGX lobe alone is strictly positive on every channel when it is not perfectly
-	// smooth (0 off its peak otherwise), its Fresnel is > 0 (ior > 1) and the tint of internal_eval_specular_layer() is > 0 on every channel
+	// smooth (0 off its peak otherwise), its Fresnel is > 0 (ior outside of the no-Fresnel band of full_fresnel_dielectric()) and the tint of
+	// internal_eval_specular_layer() is > 0 on every channel
 	ColorRGB32F specular_tint	= hippt::lerp(ColorRGB32F(1.0f), material.specular_tint * material.specular_color, material.specular);
 	bool positive_specular_tint = specular_tint.r > 0.0f && specular_tint.g > 0.0f && specular_tint.b > 0.0f;
 
-	return !MaterialUtils::is_perfectly_smooth(material.roughness) && material.specular > 0.0f && material.ior > 1.0f && positive_specular_tint;
+	return !MaterialUtils::is_perfectly_smooth(material.roughness) && material.specular > 0.0f &&
+		   material.ior - 1.0f >= FRESNEL_DIELECTRIC_NO_FRESNEL_ETA_THRESHOLD && positive_specular_tint;
 }
 
 /**
@@ -510,8 +513,8 @@ HIPRT_DEVICE ReSTIRPTTargetFunctionBSDFApproximationLobe ReSTIR_PT_target_functi
 		// fresnel_attenuated_diffuse not folded above are replaced by their cosine-weighted hemispherical average with the Schlick Fresnel,
 		// 1 - F0_d - (1 - F0_d) / 21: (1 - F_d(NoL)) on both sides, (1 - F_d(NoV)) on the reconnection side. unattenuated_diffuse > 0 (positive base
 		// color, 1 - m > 0, transmissions > 0) keeps the approximation > 0 everywhere above the cosine threshold, as the BSDF. With a zero channel in the
-		// base color, the specular term does: it is not perfectly smooth and its F0 > 0 (dielectric F0 of an IOR > 1, see
-		// ReSTIR_PT_target_function_bsdf_approximation_strictly_positive_glossy_base())
+		// base color, the specular term does: it is not perfectly smooth and its F0 > 0 (dielectric F0 of an IOR at or above 1 +
+		// FRESNEL_DIELECTRIC_NO_FRESNEL_ETA_THRESHOLD, see ReSTIR_PT_target_function_bsdf_approximation_strictly_positive_glossy_base())
 		float average_transmission = 1.0f - dielectric_F0 - (1.0f - dielectric_F0) / 21.0f;
 
 		float folded_transmission = average_transmission;
@@ -653,17 +656,29 @@ HIPRT_DEVICE float ReSTIR_PT_target_function_bsdf_approximation_decode_alpha(uns
 }
 
 /**
- * Fresnel code: dielectric sqrt(F0) = (ior - 1) / (ior + 1) uniform on [0, 0.5], metal sqrt(lumF0) uniform on [0, 1]
+ * Fresnel code: dielectric sqrt(F0) = (ior - 1) / (ior + 1) uniform on [0, 0.5], metal sqrt(lumF0) uniform on [0, 1]. A non-zero Fresnel keeps a non-zero
+ * code: code 0 decodes to an ior of 1 (dielectric), inside the no-Fresnel band of full_fresnel_dielectric(), or to F0 = 0 (metal), zero on a cone around
+ * L = V (RESTIR_PT_TARGET_FUNCTION_BSDF_APPROXIMATION_METAL_ZERO_FRESNEL_THRESHOLD), and the decoded lobe would lose part of the support of the BSDF
  */
 HIPRT_DEVICE unsigned int ReSTIR_PT_target_function_bsdf_approximation_encode_fresnel(const ReSTIRPTTargetFunctionBSDFApproximationLobe& lobe,
 																					  unsigned int bits)
 {
 	if (lobe.metal)
-		return ReSTIR_PT_target_function_bsdf_approximation_quantize(sqrtf(hippt::clamp(0.0f, 1.0f, lobe.fresnel_parameter)), bits, false);
+	{
+		unsigned int metal_code = ReSTIR_PT_target_function_bsdf_approximation_quantize(sqrtf(hippt::clamp(0.0f, 1.0f, lobe.fresnel_parameter)), bits, false);
+		if (lobe.fresnel_parameter > 0.0f)
+			metal_code = hippt::max(metal_code, 1u);
+
+		return metal_code;
+	}
 
 	float F0_sqrt = (lobe.fresnel_parameter - 1.0f) / (lobe.fresnel_parameter + 1.0f);
 
-	return ReSTIR_PT_target_function_bsdf_approximation_quantize(F0_sqrt * 2.0f, bits, false);
+	unsigned int dielectric_code = ReSTIR_PT_target_function_bsdf_approximation_quantize(F0_sqrt * 2.0f, bits, false);
+	if (lobe.fresnel_parameter - 1.0f >= FRESNEL_DIELECTRIC_NO_FRESNEL_ETA_THRESHOLD)
+		dielectric_code = hippt::max(dielectric_code, 1u);
+
+	return dielectric_code;
 }
 
 HIPRT_DEVICE float ReSTIR_PT_target_function_bsdf_approximation_decode_fresnel(unsigned int code, unsigned int bits, bool metal)
