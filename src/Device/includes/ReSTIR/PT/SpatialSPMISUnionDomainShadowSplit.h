@@ -73,6 +73,8 @@ static constexpr unsigned int RESTIR_PT_SPMIS_UNION_DOMAIN_SHADOW_SPLIT_POOL_VAL
 static constexpr unsigned int RESTIR_PT_SPMIS_UNION_DOMAIN_SHADOW_SPLIT_PIXEL_DONE_BIT = 1u << 27;
 // The pixel has duplicate rays: until the trace selection kernel, its visibility word holds its duplicate map (see "Duplicate rays" below)
 static constexpr unsigned int RESTIR_PT_SPMIS_UNION_DOMAIN_SHADOW_SPLIT_DUPLICATES_BIT = 1u << 28;
+// The own term of the canonical sample is the stand-in of the cheap center fallback (ReSTIR_PT_target_function_bsdf_approximation_own_term())
+static constexpr unsigned int RESTIR_PT_SPMIS_UNION_DOMAIN_SHADOW_SPLIT_CANONICAL_STAND_IN_BIT = 1u << 29;
 
 // Duplicate map of a pixel, 32 bits:
 //	- bits 3p .. 3p + 2, for every stage-2 pool pick p < 8: the pick whose ray answers the query of p
@@ -91,6 +93,8 @@ static constexpr unsigned int RESTIR_PT_SPMIS_UNION_DOMAIN_SHADOW_SPLIT_REVERSE_
 static constexpr unsigned int RESTIR_PT_SPMIS_UNION_DOMAIN_SHADOW_SPLIT_REVERSE_ENVMAP_SHIFT  = 8;
 static constexpr unsigned int RESTIR_PT_SPMIS_UNION_DOMAIN_SHADOW_SPLIT_RESOLVE_CANONICAL_BIT = 1u << 12;
 static constexpr unsigned int RESTIR_PT_SPMIS_UNION_DOMAIN_SHADOW_SPLIT_RESOLVE_DONE_BIT	  = 1u << 13;
+// RESTIR_PT_SPMIS_UNION_DOMAIN_SHADOW_SPLIT_CANONICAL_STAND_IN_BIT of the prepare flags, for the resolve kernel
+static constexpr unsigned int RESTIR_PT_SPMIS_UNION_DOMAIN_SHADOW_SPLIT_RESOLVE_CANONICAL_STAND_IN_BIT = 1u << 14;
 
 static_assert(RESTIR_PT_SPMIS_UNION_DOMAIN_MAX_VISIBILITY_POOL_SIZE <= 8, "The prepare flags hold one stage-2 ray bit and one envmap bit per pool pick");
 static_assert(RESTIR_PT_SPMIS_UNION_DOMAIN_USTAT_MAX_PROBES <= 8, "The prepare flags hold one ray bit per canonical probe");
@@ -149,11 +153,26 @@ HIPRT_DEVICE unsigned int spmis_union_domain_shadow_split_duplicate_field_mask(u
  * Resampling target function of the canonical sample (ReSTIR_PT_resampling_target_function_bsdf_approximation()) from its own term 'canonical_numerator' /
  * confidence (ReSTIRPTSPMISUnionDomainShadowSplitBuffers::canonical_numerators). The weights kernel weights the canonical sample with it and the resolve
  * kernel divides by the same value when the canonical sample is selected, so both must call this function
+ *
+ * 'center_fallback_stand_in': the own term is the stand-in of the cheap center fallback (RESTIR_PT_SPMIS_UNION_DOMAIN_SHADOW_SPLIT_CANONICAL_STAND_IN_BIT).
+ * The resampling target function then comes from the full target function of the sample, as without the cheap center fallback: the stand-in can be
+ * smaller than it by many orders of magnitude (perfectly smooth lobes), the canonical sample would then almost never be selected and its rare selections
+ * would be outliers. A resampling target function can differ from one candidate to another without bias, the MIS weights keep the stand-in: the own term
+ * must be the same function of (sample, pixel) as the center pixel term of the neighbors' samples
  */
 HIPRT_DEVICE float spmis_union_domain_shadow_split_canonical_resampling_target_function(const ReSTIRPTReservoir& center_pixel_reservoir,
-																						float canonical_numerator)
+																						float canonical_numerator,
+																						bool center_fallback_stand_in)
 {
 	float canonical_mis_target = canonical_numerator / static_cast<float>(hippt::max(1, center_pixel_reservoir.confidence));
+
+#if ReSTIR_PT_UnionDomainCheapCenterFallback == KERNEL_OPTION_TRUE && BSDFKernelModel != BSDF_LAMBERTIAN
+	// The fallback value of ReSTIR_PT_target_function_bsdf_approximation_own_term() without the cheap center fallback. Its cosine is only read by the
+	// Lambertian BSDF, whose own term never takes the stand-in
+	if (center_fallback_stand_in)
+		canonical_mis_target =
+			ReSTIR_PT_target_function_bsdf_approximation_fallback_value(center_pixel_reservoir.sample, center_pixel_reservoir.sample.target_function, 1.0f);
+#endif // #if ReSTIR_PT_UnionDomainCheapCenterFallback == KERNEL_OPTION_TRUE && BSDFKernelModel != BSDF_LAMBERTIAN
 
 	return ReSTIR_PT_resampling_target_function_bsdf_approximation(center_pixel_reservoir.sample, canonical_mis_target);
 }

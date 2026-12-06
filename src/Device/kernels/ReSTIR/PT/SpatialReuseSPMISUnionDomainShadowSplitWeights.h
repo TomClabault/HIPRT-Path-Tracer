@@ -193,8 +193,13 @@ HIPRT_DEVICE HIPRT_FORCEINLINE void spmis_union_domain_shadow_split_weights_pixe
 
 		// Resampling weight of the canonical sample: MIS weight x its resampling target function x its UCW (Jacobian 1)
 		const ReSTIRPTReservoir& center_pixel_reservoir = input_reservoir_buffer[center_pixel_index];
-		float canonical_resampling_target_function =
-			spmis_union_domain_shadow_split_canonical_resampling_target_function(center_pixel_reservoir, canonical_numerator);
+
+		bool canonical_center_fallback_stand_in = (prepare_flags & RESTIR_PT_SPMIS_UNION_DOMAIN_SHADOW_SPLIT_CANONICAL_STAND_IN_BIT) != 0;
+		if (canonical_center_fallback_stand_in)
+			resolve_flags |= RESTIR_PT_SPMIS_UNION_DOMAIN_SHADOW_SPLIT_RESOLVE_CANONICAL_STAND_IN_BIT;
+
+		float canonical_resampling_target_function = spmis_union_domain_shadow_split_canonical_resampling_target_function(
+			center_pixel_reservoir, canonical_numerator, canonical_center_fallback_stand_in);
 		shadow_split_buffers.canonical_weights[center_pixel_index] = canonical_mis_weight * canonical_resampling_target_function * center_pixel_reservoir.UCW;
 
 #if ReSTIR_PT_MultiSampleOutput == KERNEL_OPTION_TRUE

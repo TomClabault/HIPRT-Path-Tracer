@@ -99,6 +99,7 @@ const std::string GPUKernelCompilerOptions::RESTIR_PT_DEBUG_VIEW_SHADE_ONLY_INIT
 const std::string GPUKernelCompilerOptions::RESTIR_PT_DELTA_REPLAY_SHIFT = "ReSTIR_PT_DeltaReplayShift";
 const std::string GPUKernelCompilerOptions::RESTIR_PT_MULTI_SAMPLE_OUTPUT = "ReSTIR_PT_MultiSampleOutput";
 const std::string GPUKernelCompilerOptions::RESTIR_PT_GLOSSY_REPLAY_SHIFT = "ReSTIR_PT_GlossyReplayShift";
+const std::string GPUKernelCompilerOptions::RESTIR_PT_UNION_DOMAIN_CHEAP_CENTER_FALLBACK = "ReSTIR_PT_UnionDomainCheapCenterFallback";
 
 const std::string GPUKernelCompilerOptions::RESTIR_PG_ENABLE = "ReSTIRPGEnable";
 const std::string GPUKernelCompilerOptions::RESTIR_PG_DISTRIBUTION_COMPONENT_COUNT = "ReSTIRPGDistributionComponentCount";
@@ -193,6 +194,7 @@ const std::unordered_set<std::string> GPUKernelCompilerOptions::ALL_MACROS_NAMES
 	GPUKernelCompilerOptions::RESTIR_PT_DELTA_REPLAY_SHIFT,
 	GPUKernelCompilerOptions::RESTIR_PT_MULTI_SAMPLE_OUTPUT,
 	GPUKernelCompilerOptions::RESTIR_PT_GLOSSY_REPLAY_SHIFT,
+	GPUKernelCompilerOptions::RESTIR_PT_UNION_DOMAIN_CHEAP_CENTER_FALLBACK,
 
 	GPUKernelCompilerOptions::RESTIR_PG_ENABLE,
 	GPUKernelCompilerOptions::RESTIR_PG_DISTRIBUTION_COMPONENT_COUNT,
@@ -296,6 +298,7 @@ GPUKernelCompilerOptions::GPUKernelCompilerOptions()
 	m_options_macro_map[GPUKernelCompilerOptions::RESTIR_PT_DELTA_REPLAY_SHIFT] = std::make_shared<int>(ReSTIR_PT_DeltaReplayShift);
 	m_options_macro_map[GPUKernelCompilerOptions::RESTIR_PT_MULTI_SAMPLE_OUTPUT] = std::make_shared<int>(ReSTIR_PT_MultiSampleOutput);
 	m_options_macro_map[GPUKernelCompilerOptions::RESTIR_PT_GLOSSY_REPLAY_SHIFT] = std::make_shared<int>(ReSTIR_PT_GlossyReplayShift);
+	m_options_macro_map[GPUKernelCompilerOptions::RESTIR_PT_UNION_DOMAIN_CHEAP_CENTER_FALLBACK] = std::make_shared<int>(ReSTIR_PT_UnionDomainCheapCenterFallback);
 
 	m_options_macro_map[GPUKernelCompilerOptions::RESTIR_PG_ENABLE] = std::make_shared<int>(ReSTIRPGEnable);
 	m_options_macro_map[GPUKernelCompilerOptions::RESTIR_PG_DISTRIBUTION_COMPONENT_COUNT] = std::make_shared<int>(ReSTIRPGDistributionComponentCount);

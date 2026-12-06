@@ -3806,6 +3806,22 @@ void ImGuiSettingsWindow::draw_ReSTIR_PT_SPMIS_settings_panel()
 		ImGuiRenderer::show_help_marker("How many groups of 2 pixels (one shadow ray each) estimate the MIS weight of the canonical sample. The weight is "
 										"averaged over all the groups that can be formed with these pixels, for the same cost.");
 
+		std::shared_ptr<GPUKernelCompilerOptions> union_domain_kernel_options = m_renderer->get_global_compiler_options();
+
+		bool use_cheap_center_fallback = union_domain_kernel_options->get_macro_value(GPUKernelCompilerOptions::RESTIR_PT_UNION_DOMAIN_CHEAP_CENTER_FALLBACK);
+		if (ImGui::Checkbox("Cheap center fallback", &use_cheap_center_fallback))
+		{
+			union_domain_kernel_options->set_macro_value(GPUKernelCompilerOptions::RESTIR_PT_UNION_DOMAIN_CHEAP_CENTER_FALLBACK,
+														 use_cheap_center_fallback ? KERNEL_OPTION_TRUE : KERNEL_OPTION_FALSE);
+			m_renderer->recompile_kernels();
+
+			m_render_window->set_render_dirty(true);
+		}
+		ImGuiRenderer::show_help_marker(
+			"The neighbors' samples whose BSDF approximation at the center pixel cannot use the analytic lobes alone (materials outside of the analytic "
+			"classes, grazing angles, near the peak of a perfectly smooth lobe) are evaluated with a stand-in built from the lobes they have instead of "
+			"the full BSDFs. Still unbiased, faster spatial reuse, more noise on these surfaces.\n\nChanging this recompiles the kernels.");
+
 		if (ImGui::SliderInt("Total neighbor budget", &union_domain_settings.total_neighbor_budget, 1, 256, "%d", ImGuiSliderFlags_AlwaysClamp))
 			m_render_window->set_render_dirty(true);
 		ImGuiRenderer::show_help_marker("Domains with at most that many contributing neighbors are sampled exactly (all their neighbors are evaluated). "

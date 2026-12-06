@@ -134,7 +134,8 @@ HIPRT_DEVICE void spmis_union_domain_shadow_split_resolve_pixel(HIPRTRenderData&
 
 		spatial_reuse_output_reservoir.sample				  = center_pixel_reservoir.sample;
 		spatial_reuse_output_reservoir.sample.target_function = spmis_union_domain_shadow_split_canonical_resampling_target_function(
-			center_pixel_reservoir, shadow_split_buffers.canonical_numerators[center_pixel_index]);
+			center_pixel_reservoir, shadow_split_buffers.canonical_numerators[center_pixel_index],
+			(resolve_flags & RESTIR_PT_SPMIS_UNION_DOMAIN_SHADOW_SPLIT_RESOLVE_CANONICAL_STAND_IN_BIT) != 0);
 	}
 	else if (selected_candidate >= 0)
 	{

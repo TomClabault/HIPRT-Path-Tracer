@@ -21,7 +21,8 @@
  *	  (ReSTIR_PT_target_function_bsdf_approximation_own_term(): a sample at its own pixel, a neighbor's sample at the center pixel, the canonical sample at
  *	  the center pixel)
  *	- the resampling weights, times the luminance of the radiance of the sample (ReSTIR_PT_resampling_target_function_bsdf_approximation()): the neighbors'
- *	  samples are only evaluated with the full BSDFs at the center pixel for the pairs that take the fallback
+ *	  samples are only evaluated with the full BSDFs at the center pixel for the pairs that take the fallback (with the stand-in of the cheap center
+ *	  fallback instead, see below)
  *	- the selection target of stage 1 of the neighbor selection: the analytic lobe of the center pixel (spmis_union_domain_center_bsdf_setup() in
  *	  SpatialSPMISUnionDomain.h)
  *
@@ -43,6 +44,11 @@
  *	  such a path contributes zero whatever its weight
  * The approximation at the pixels of the domain (ReSTIR_PT_evaluate_target_function_at_pixel() with 'atNeighborPixel') is therefore zero on the fallback,
  * without evaluating the BSDFs. Only the center pixel evaluates the fallback.
+ *
+ * With ReSTIR_PT_UnionDomainCheapCenterFallback, the fallback of the center pixel is a stand-in built from the analytic lobes of the pair
+ * (ReSTIR_PT_target_function_bsdf_approximation_center_fallback_stand_in()), always > 0: no BSDF is evaluated at all. The center pixel terms then keep
+ * what the unbiasedness needs (> 0 wherever the integrand of the center pixel is, the same function of (sample, pixel) in the own terms and in the probes)
+ * but can be > 0 where the target function is zero.
  *
  * The flags below (pixel flags in the padding byte of GBufferDevice::shading_normals, written by CameraRays; sample flags in
  * ReSTIRPTReservoirSample::target_function_bsdf_approximation_flags) select the "cheap path" for a pair (sample, pixel): both the pixel material and the
@@ -1037,6 +1043,79 @@ HIPRT_DEVICE HIPRT_FORCEINLINE float ReSTIR_PT_target_function_bsdf_approximatio
 #endif // #if BSDFKernelModel == BSDF_LAMBERTIAN
 }
 
+#if ReSTIR_PT_UnionDomainCheapCenterFallback == KERNEL_OPTION_TRUE
+/**
+ * Stand-in for the fallback value of a pair (sample, pixel) at the center pixel (ReSTIR_PT_UnionDomainCheapCenterFallback), for a pair that passed the
+ * zero tests of the target function: no material fetch, no BSDF evaluation and no random number. The center pixel terms only have to be > 0 wherever
+ * the integrand of the center pixel is (see the top of this file): the stand-in is > 0 for every such pair, it only follows the full target function
+ * less closely than the fallback value.
+ *
+ * Principled BSDF: the product of a pixel-side and a reconnection-side value, in the units of the cheap path:
+ *	- a side with an analytic lobe (class bit of the pixel flags, non-zero sample flags) takes it (off the delta peak of a perfectly smooth lobe), with
+ *	  its cosines clamped to RESTIR_PT_TARGET_FUNCTION_BSDF_APPROXIMATION_COSINE_THRESHOLD
+ *	- a side without an analytic lobe, or whose light direction is below its shading normal (refraction), takes the cosine of the light direction
+ *	  over pi, clamped to the same threshold
+ *	- a DI sample or an envmap path has no reconnection side: 1
+ * floored at RESTIR_PT_TARGET_FUNCTION_BSDF_APPROXIMATION_VALUE_FLOOR.
+ *
+ * Lambertian BSDF: the cosine at the pixel, floored, as the fallback value on the support of the full target function.
+ *
+ * 'pixel_flags' are the pixel flags of the pixel 'pixel_index' (padding byte of its packed shading normal). With the delta replay shift, 'pixel_index' is
+ * the G-buffer pixel of 'shading_point'
+ *
+ * Forced inline for the reason given above ReSTIR_PT_target_function_bsdf_approximation_pixel_side_value()
+ */
+HIPRT_DEVICE HIPRT_FORCEINLINE float ReSTIR_PT_target_function_bsdf_approximation_center_fallback_stand_in(const HIPRTRenderData& render_data,
+																										   const ReSTIRPTReservoirSample& sample,
+																										   unsigned int pixel_flags,
+																										   int pixel_index,
+																										   const float3_t& shading_point,
+																										   const float3_t& shading_normal,
+																										   const float3_t& incident_light_direction,
+																										   float cosine_term)
+{
+#if BSDFKernelModel == BSDF_LAMBERTIAN
+	return hippt::max(hippt::abs(cosine_term), RESTIR_PT_TARGET_FUNCTION_BSDF_APPROXIMATION_COSINE_FLOOR);
+#else
+	float clamped_cosine_term = hippt::max(hippt::abs(cosine_term), RESTIR_PT_TARGET_FUNCTION_BSDF_APPROXIMATION_COSINE_THRESHOLD);
+
+	// The class bit of the pixel flags is only set when the view direction of the pixel is above its shading normal with a cosine above the threshold
+	float pixel_side_value = clamped_cosine_term * hippt::M_INV_PI;
+	if ((pixel_flags & RESTIR_PT_TARGET_FUNCTION_BSDF_APPROXIMATION_CLASS_FLAG) != 0 && cosine_term > 0.0f)
+		pixel_side_value = ReSTIR_PT_target_function_bsdf_approximation_pixel_side_value(render_data, pixel_index, shading_point, shading_normal,
+																						 incident_light_direction, clamped_cosine_term);
+
+	float rc_side_value = 1.0f;
+	if (!sample.di_sample && !sample.is_envmap_path())
+	{
+		float3_t rc_vertex_shading_normal = sample.rc_vertex_shading_normal.unpack();
+		float3_t rc_vertex_view_direction = hippt::normalize(shading_point - sample.rc_vertex);
+
+		float rc_vertex_view_cosine	 = hippt::dot(rc_vertex_view_direction, rc_vertex_shading_normal);
+		float rc_vertex_light_cosine = hippt::dot(sample.rc_vertex_incident_light_direction, rc_vertex_shading_normal);
+
+		float clamped_rc_vertex_light_cosine = hippt::max(hippt::abs(rc_vertex_light_cosine), RESTIR_PT_TARGET_FUNCTION_BSDF_APPROXIMATION_COSINE_THRESHOLD);
+
+		// The lobe stored in the sample is complete only with non-zero sample flags, which hold its Fresnel code: the reconnection vertex material is then
+		// in an analytic class and the other conditions of ReSTIR_PT_target_function_bsdf_approximation_sample_flags() hold
+		bool analytic_rc_vertex = sample.target_function_bsdf_approximation_flags != 0;
+
+		rc_side_value = clamped_rc_vertex_light_cosine * hippt::M_INV_PI;
+		if (analytic_rc_vertex && rc_vertex_view_cosine > 0.0f && rc_vertex_light_cosine > 0.0f)
+		{
+			ReSTIRPTTargetFunctionBSDFApproximationLobe rc_vertex_lobe = ReSTIR_PT_target_function_bsdf_approximation_decode_sample_lobe(sample);
+
+			rc_side_value = ReSTIR_PT_target_function_bsdf_approximation_lobe_value(
+				render_data, rc_vertex_lobe, rc_vertex_shading_normal, rc_vertex_view_direction, sample.rc_vertex_incident_light_direction,
+				hippt::max(rc_vertex_view_cosine, RESTIR_PT_TARGET_FUNCTION_BSDF_APPROXIMATION_COSINE_THRESHOLD), clamped_rc_vertex_light_cosine, true);
+		}
+	}
+
+	return hippt::max(pixel_side_value * rc_side_value, RESTIR_PT_TARGET_FUNCTION_BSDF_APPROXIMATION_VALUE_FLOOR);
+#endif // #if BSDFKernelModel == BSDF_LAMBERTIAN
+}
+#endif // #if ReSTIR_PT_UnionDomainCheapCenterFallback == KERNEL_OPTION_TRUE
+
 /**
  * Approximation of an own term of the MIS weights at the center pixel: the sample 'sample' at the G-buffer pixel 'pixel_index' (the canonical sample at
  * the center pixel), whose full target function 'own_full_target_function' is known (no visibility test: the sample is visible from that pixel). The same
@@ -1047,13 +1126,17 @@ HIPRT_DEVICE HIPRT_FORCEINLINE float ReSTIR_PT_target_function_bsdf_approximatio
  * A known full target function can be > 0 where a re-evaluation at the current G-buffer is 0 (a stored delta-peak target of a perfectly smooth lobe whose
  * mirror direction moved). The support of the own term must be the one of 'own_full_target_function': a zero cheap value then takes the fallback value
  *
+ * 'center_fallback_stand_in' is set to true when the own term is the stand-in of the cheap center fallback
+ * (ReSTIR_PT_target_function_bsdf_approximation_center_fallback_stand_in()), false otherwise. The resampling target function of the sample then comes
+ * from 'own_full_target_function' instead (see spmis_union_domain_shadow_split_canonical_resampling_target_function())
+ *
  * Forced inline for the reason given above ReSTIR_PT_target_function_bsdf_approximation_pixel_side_value()
  */
-HIPRT_DEVICE HIPRT_FORCEINLINE float ReSTIR_PT_target_function_bsdf_approximation_own_term(const HIPRTRenderData& render_data,
-																						   const ReSTIRPTReservoirSample& sample,
-																						   int pixel_index,
-																						   float own_full_target_function)
+HIPRT_DEVICE HIPRT_FORCEINLINE float ReSTIR_PT_target_function_bsdf_approximation_own_term(
+	const HIPRTRenderData& render_data, const ReSTIRPTReservoirSample& sample, int pixel_index, float own_full_target_function, bool& center_fallback_stand_in)
 {
+	center_fallback_stand_in = false;
+
 	if (own_full_target_function <= 0.0f)
 		return 0.0f;
 
@@ -1110,8 +1193,17 @@ HIPRT_DEVICE HIPRT_FORCEINLINE float ReSTIR_PT_target_function_bsdf_approximatio
 																					   incident_light_direction, cosine_term);
 
 	if (decision == RESTIR_PT_TARGET_FUNCTION_BSDF_APPROXIMATION_FALLBACK || !(own_term_value > 0.0f))
+	{
 		// The fallback, or a zero cheap value with a known full target function > 0
+#if ReSTIR_PT_UnionDomainCheapCenterFallback == KERNEL_OPTION_TRUE
+		// The same function of (sample, pixel) as the neighbors' samples at the center pixel, whose fallback is this stand-in
+		own_term_value = ReSTIR_PT_target_function_bsdf_approximation_center_fallback_stand_in(
+			render_data, sample, packed_shading_normal.get_padding(), pixel_index, shading_point, shading_normal, incident_light_direction, cosine_term);
+		center_fallback_stand_in = true;
+#else
 		own_term_value = ReSTIR_PT_target_function_bsdf_approximation_fallback_value(sample, own_full_target_function, cosine_term);
+#endif // #if ReSTIR_PT_UnionDomainCheapCenterFallback == KERNEL_OPTION_TRUE
+	}
 
 #if ReSTIR_PT_GlossyReplayShift == KERNEL_OPTION_TRUE
 	// Glossy replay shift: the rough lobe class integrand at a glossy pixel (GlossyReplayPosterior.h), the same factor as the probes
@@ -1128,11 +1220,14 @@ HIPRT_DEVICE HIPRT_FORCEINLINE float ReSTIR_PT_target_function_bsdf_approximatio
  * (ReSTIR_PT_evaluate_target_function_at_pixel() with the approximation, or an own term) times the luminance of the radiance of the sample.
  *
  * Principled BSDF: on the fallback, the approximation is the full target function divided by that luminance (floored), this is the full target function.
- * On the cheap path, the analytic lobes times that luminance. Lambertian BSDF: the cosine at the pixel times that luminance.
+ * On the cheap path, the analytic lobes times that luminance. Lambertian BSDF: the cosine at the pixel times that luminance. With the cheap center fallback
+ * (ReSTIR_PT_UnionDomainCheapCenterFallback), the stand-in of the center pixel times that luminance on the fallback, except for the canonical sample whose
+ * resampling target function is then its full target function (spmis_union_domain_shadow_split_canonical_resampling_target_function()).
  *
- * Zero exactly where the target function is, which keeps the resampling unbiased: the UCW of the output sample is computed with this same function and
- * the shading pass evaluates the full integrand. The output reservoir stores this function, which no later pass reads as a target function: the union
- * domain reuse only runs without temporal reuse and with a single spatial reuse pass (ReSTIRPTSettings::do_spmis_union_domain_reuse())
+ * > 0 wherever the target function is (zero exactly where it is without the cheap center fallback), which keeps the resampling unbiased: the UCW of the
+ * output sample is computed with the same function as its resampling weight and the shading pass evaluates the full integrand. The output reservoir stores this
+ * function, which no later pass reads as a target function: the union domain reuse only runs without temporal reuse and with a single spatial reuse pass
+ * (ReSTIRPTSettings::do_spmis_union_domain_reuse())
  */
 HIPRT_DEVICE float ReSTIR_PT_resampling_target_function_bsdf_approximation(const ReSTIRPTReservoirSample& sample, float approximation_value)
 {

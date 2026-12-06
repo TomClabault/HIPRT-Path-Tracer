@@ -147,6 +147,21 @@
  */
 #define ReSTIR_PT_GlossyReplayShift KERNEL_OPTION_FALSE
 
+/**
+ * Cheap center fallback of the union domain reuse (see ReSTIR_PT_DeltaReplayShift for the conditions of the union domain reuse): the pairs (sample,
+ * center pixel) whose target function BSDF approximation takes the fallback get a stand-in built from the analytic lobes the pair has, instead of the
+ * full target function (ReSTIR_PT_target_function_bsdf_approximation_center_fallback_stand_in() in SpatialTargetFunctionBSDFApproximation.h).
+ *
+ * The spatial reuse stays unbiased: the center pixel terms only have to be > 0 wherever the integrand of the center pixel is, which the stand-in is. The
+ * MIS weights and the resampling of the neighbors' samples then follow the BSDFs of these pairs less closely: more variance on the surfaces and
+ * reconnection vertices outside of the analytic classes, at grazing angles and near the delta peaks of perfectly smooth lobes. The canonical sample keeps
+ * its full target function, known without any evaluation, as its resampling target function. The weights kernel of the spatial reuse evaluates no full
+ * BSDF, which lowers its register count.
+ *
+ *	- KERNEL_OPTION_TRUE or KERNEL_OPTION_FALSE values are accepted
+ */
+#define ReSTIR_PT_UnionDomainCheapCenterFallback KERNEL_OPTION_TRUE
+
 #endif // #ifndef __KERNELCC__
 
 // The code of the delta replay shift (DeltaReplay.h) is compiled with either shift: the glossy replay shift records the classes of the selected initial

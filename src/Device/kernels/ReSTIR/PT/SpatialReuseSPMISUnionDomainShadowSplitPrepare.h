@@ -251,10 +251,17 @@ HIPRT_DEVICE HIPRT_FORCEINLINE void spmis_union_domain_shadow_split_prepare_pixe
 		prepare_flags |= RESTIR_PT_SPMIS_UNION_DOMAIN_SHADOW_SPLIT_CANONICAL_PRESENT_BIT;
 
 		// Own term of the canonical sample at the center pixel
-		float canonical_mis_target = ReSTIR_PT_target_function_bsdf_approximation_own_term(
-			render_data, center_pixel_reservoir.sample, static_cast<int>(center_pixel_index), center_pixel_reservoir.sample.target_function);
+		bool canonical_center_fallback_stand_in;
+		float canonical_mis_target =
+			ReSTIR_PT_target_function_bsdf_approximation_own_term(render_data, center_pixel_reservoir.sample, static_cast<int>(center_pixel_index),
+																  center_pixel_reservoir.sample.target_function, canonical_center_fallback_stand_in);
 
 		shadow_split_buffers.canonical_numerators[center_pixel_index] = canonical_mis_target * center_pixel_reservoir_confidence;
+
+		// A stand-in own term does not become the resampling target function of the canonical sample, see
+		// spmis_union_domain_shadow_split_canonical_resampling_target_function()
+		if (canonical_center_fallback_stand_in)
+			prepare_flags |= RESTIR_PT_SPMIS_UNION_DOMAIN_SHADOW_SPLIT_CANONICAL_STAND_IN_BIT;
 
 		int probe_count = hippt::min(canonical_group_count * RESTIR_PT_SPMIS_UNION_DOMAIN_MIS_GROUP_SIZE, RESTIR_PT_SPMIS_UNION_DOMAIN_USTAT_MAX_PROBES);
 

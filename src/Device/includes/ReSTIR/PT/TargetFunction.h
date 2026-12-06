@@ -150,7 +150,7 @@ HIPRT_HOST_DEVICE bool ReSTIR_PT_sample_visible_at_surface(const HIPRTRenderData
  * 'targetFunctionBSDFApproximation': returns the target function BSDF approximation of the union domain reuse instead of the target function
  * (SpatialTargetFunctionBSDFApproximation.h). The zero tests below are the same, the approximation is computed before the visibility test (a zero
  * approximation skips the ray): analytic value on the cheap path, full target function evaluation otherwise (see
- * ReSTIR_PT_target_function_bsdf_approximation_decision())
+ * ReSTIR_PT_target_function_bsdf_approximation_decision()), or its stand-in at the center pixel with ReSTIR_PT_UnionDomainCheapCenterFallback
  *
  * This is a template parameter so that only one of the two evaluations is compiled at a call site: the approximation (with its full target function
  * fallback before the visibility test) or the full target function after the visibility test
@@ -225,6 +225,12 @@ HIPRT_HOST_DEVICE HIPRT_FORCEINLINE float ReSTIR_PT_evaluate_target_function_at_
 			// of a neighbor pixel is zero and the full BSDFs are not compiled in at its call sites
 			if constexpr (!atNeighborPixel)
 			{
+#if ReSTIR_PT_UnionDomainCheapCenterFallback == KERNEL_OPTION_TRUE
+				// Stand-in built from the analytic lobes of the pair: the full BSDFs are not compiled in at the call sites of the center pixel
+				approximation_value = ReSTIR_PT_target_function_bsdf_approximation_center_fallback_stand_in(
+					render_data, sample, surface_packed_shading_normal.get_padding(), surface_pixel_index, surface_shading_point, surface_shading_normal,
+					incident_light_direction, cosine_term);
+#else
 				// The full target function before the visibility test, as at the end of this function
 				DeviceUnpackedPrincipledFullMaterial fallback_surface_material = render_data.g_buffer.materials[surface_pixel_index].unpack();
 				RayVolumeState fallback_surface_ray_volume_state;
@@ -240,6 +246,7 @@ HIPRT_HOST_DEVICE HIPRT_FORCEINLINE float ReSTIR_PT_evaluate_target_function_at_
 															fallback_surface_material, incident_light_direction, cosine_term, random_number_generator);
 
 				approximation_value = ReSTIR_PT_target_function_bsdf_approximation_fallback_value(sample, full_target_function, cosine_term);
+#endif // #if ReSTIR_PT_UnionDomainCheapCenterFallback == KERNEL_OPTION_TRUE
 			}
 		}
 
