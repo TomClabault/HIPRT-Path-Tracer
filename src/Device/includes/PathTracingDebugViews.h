@@ -198,8 +198,8 @@ HIPRT_DEVICE bool path_tracing_pixel_is_on_tree_cut_bounding_box_edge(const HIPR
 			continue;
 
 		const LightTreeSGNodeDevice& node = render_data.light_tree_sg.nodes[node_index];
-		if (aabb_rasterize_pixel_is_on_aabb_edge(render_data.current_camera, render_data.render_settings.render_resolution, pixel_index, node.bounds_min,
-												 node.bounds_max))
+		if (aabb_rasterize_pixel_is_on_aabb_edge(render_data.current_camera, render_data.render_settings.render_resolution, pixel_index, node.get_bounds_min(),
+												 node.get_bounds_max()))
 		{
 			out_box_index = tree_cut_node_index;
 

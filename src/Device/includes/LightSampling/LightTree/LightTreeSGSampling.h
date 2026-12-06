@@ -85,8 +85,10 @@ HIPRT_DEVICE float light_tree_sg_node_max_emitter_cosine(const LightTreeSGNodeDe
 	 *
 	 * theta_bound = theta_o + theta_u
 	 */
-	float cos_bound = node.cos_theta_o * cos_theta_u - node.sin_theta_o * sin_theta_u;
-	float sin_bound = node.sin_theta_o * cos_theta_u + node.cos_theta_o * sin_theta_u;
+	float sin_theta_o = node.get_sin_theta_o();
+
+	float cos_bound = node.cos_theta_o * cos_theta_u - sin_theta_o * sin_theta_u;
+	float sin_bound = sin_theta_o * cos_theta_u + node.cos_theta_o * sin_theta_u;
 
 	/*
 	 * If theta_o + theta_u >= pi, every orientation relative to the
@@ -98,7 +100,7 @@ HIPRT_DEVICE float light_tree_sg_node_max_emitter_cosine(const LightTreeSGNodeDe
 	bool cone_covers_everything = sin_bound <= 0.0f;
 
 	float3_t direction = center_to_shading / distance;
-	float cos_theta	   = hippt::clamp(-1.0f, 1.0f, hippt::dot(node.orientation_axis, direction));
+	float cos_theta	   = hippt::clamp(-1.0f, 1.0f, hippt::dot(node.get_orientation_axis(), direction));
 
 	// Query direction lies inside the expanded orientation cone.
 	bool inside_cone = cos_theta >= cos_bound;
@@ -126,8 +128,8 @@ HIPRT_DEVICE bool light_tree_sg_node_rejected(const LightTreeSGNodeDevice& node,
 	// rejected for sure so the bounds test does not matter).
 	bool mean_behind_surface = hippt::dot(shading_normal, node.spatial_mean - shading_point) <= 0.0f;
 
-	float3_t to_bounds_min = node.bounds_min - shading_point;
-	float3_t to_bounds_max = node.bounds_max - shading_point;
+	float3_t to_bounds_min = node.get_bounds_min() - shading_point;
+	float3_t to_bounds_max = node.get_bounds_max() - shading_point;
 
 	float farthest_corner_distance = hippt::max(shading_normal.x * to_bounds_min.x, shading_normal.x * to_bounds_max.x) +
 									 hippt::max(shading_normal.y * to_bounds_min.y, shading_normal.y * to_bounds_max.y) +
@@ -181,7 +183,7 @@ HIPRT_DEVICE float light_tree_sg_node_importance(const LightTreeSGNodeDevice& no
 	float inverse_variance = hippt::intrin_rcp(variance);
 	float emissive		   = node.total_power * inverse_variance;
 	float light_sharpness  = safe_squared_distance * inverse_variance;
-	SGLobe light_lobe	   = SG_product(-node.vmf.axis, node.vmf.sharpness, to_light_direction, light_sharpness);
+	SGLobe light_lobe	   = SG_product(-node.get_vmf_axis(), node.vmf_sharpness, to_light_direction, light_sharpness);
 
 	float amplitude			   = hippt::intrin_expf(light_lobe.logAmplitude);
 	float cosine			   = hippt::clamp(-1.0f, 1.0f, hippt::dot(light_lobe.axis, shading_normal));

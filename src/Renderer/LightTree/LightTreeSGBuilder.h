@@ -48,6 +48,21 @@ private:
 	 * Radius of the smallest sphere centered on 'center' that contains 'bounds'
 	 */
 	static float bounds_sphere_radius(const AABB& bounds, float3_t center);
+	/**
+	 * Writes the orientation cone (axis 'orientation_axis', angle 'theta_o') of a node into 'device_node'. The stored angle is widened by
+	 * the angle between 'orientation_axis' and its decoded value, and its cosine is rounded toward -1: the decoded cone contains the cone
+	 * of the node, so the cone test of the light tree never rejects a node whose emitters face the shading point
+	 */
+	static void set_device_node_orientation_cone(LightTreeSGNodeDevice& device_node, float3_t orientation_axis, float theta_o);
+	/**
+	 * Writes 'bounds' into 'device_node' as offsets from its 'spatial_mean' in units of its 'support_radius', which must be set already.
+	 * Each offset is rounded outward: the decoded bounds contain 'bounds'
+	 */
+	static void set_device_node_bounds(LightTreeSGNodeDevice& device_node, const AABB& bounds);
+	/**
+	 * Packs the offsets of the min and max sides of the bounds along one axis, rounded outward to quantization levels
+	 */
+	static unsigned int pack_bounds_offsets(float min_offset, float max_offset, float levels_per_unit);
 	void update_ats_builder_options();
 	void compute_tree_cut(std::vector<unsigned int>& tree_cut_node_indices, unsigned int& effective_tree_cut_size, int tree_cut_size);
 	template <template <typename> typename DataContainer>
@@ -100,17 +115,16 @@ LightTreeSGBuilderDeviceData<DataContainer> LightTreeSGBuilder::compute_device_d
 
 		device_node.spatial_mean		   = node.get_float_spatial_mean();
 		device_node.total_power			   = static_cast<float>(node.total_power / SG_integral(node.vmf.sharpness));
-		device_node.vmf.axis			   = node.vmf.axis;
-		device_node.vmf.sharpness		   = node.vmf.sharpness;
-		device_node.orientation_axis	   = node.orientation_axis;
+		device_node.vmf_sharpness		   = node.vmf.sharpness;
 		device_node.bounding_sphere_radius = node.bounding_sphere_radius;
-		device_node.bounds_min			   = node.bounds.mini;
-		device_node.bounds_max			   = node.bounds.maxi;
-		device_node.cos_theta_o			   = cosf(node.theta_o);
-		device_node.sin_theta_o			   = sinf(node.theta_o);
 		device_node.spatial_variance	   = static_cast<float>(node.spatial_variance);
 		device_node.support_radius		   = bounds_sphere_radius(node.bounds, device_node.spatial_mean);
 		device_node.triangle_count		   = node.triangle_count;
+		device_node.packed_vmf_axis.pack(node.vmf.axis);
+
+		set_device_node_orientation_cone(device_node, node.orientation_axis, node.theta_o);
+		// After 'spatial_mean' and 'support_radius': the bounds are stored relative to them
+		set_device_node_bounds(device_node, node.bounds);
 
 		if (node.triangle_count == 0)
 			device_node.left_child_index_or_first_triangle_index = node.left_child_index;

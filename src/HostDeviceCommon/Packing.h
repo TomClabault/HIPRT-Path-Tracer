@@ -293,6 +293,35 @@ public:
 		padding = value;
 	}
 
+	/**
+	 * Octahedral mapping of a unit vector to [-1, 1]^2, without quantization. Also used by Octahedral32BitNormal
+	 */
+	HIPRT_DEVICE static float2_t octahedral_encode(float3_t v)
+	{
+		float l1norm_inv = 1.0f / (abs(v.x) + abs(v.y) + abs(v.z));
+
+		float2_t result = make_float2(v.x * l1norm_inv, v.y * l1norm_inv);
+		if (v.z < 0.0f)
+			result = (make_float2(1.0f) - make_float2(hippt::abs(result.y), hippt::abs(result.x))) * sign_not_zero(make_float2(result.x, result.y));
+
+		return result;
+	}
+
+	/**
+	 * Inverse of octahedral_encode(), normalized
+	 */
+	HIPRT_DEVICE static float3_t final_decode(float x, float y)
+	{
+		float3_t v = make_float3(x, y, 1.0f - abs(x) - abs(y));
+		if (v.z < 0.0f)
+		{
+			float2_t temp = make_float2(v.x, v.y);
+			v.x			  = (1.0f - hippt::abs(temp.y)) * sign_not_zero(temp.x);
+			v.y			  = (1.0f - hippt::abs(temp.x)) * sign_not_zero(temp.y);
+		}
+		return hippt::normalize(v);
+	}
+
 private:
 	HIPRT_DEVICE float pack_Snorm12_float(float f)
 	{
@@ -319,37 +348,14 @@ private:
 		Snorm12_2x_as_3Uchar(s, out_x, out_y, out_z);
 	}
 
-	HIPRT_DEVICE float2_t octahedral_encode(float3_t v)
-	{
-		float l1norm_inv = 1.0f / (abs(v.x) + abs(v.y) + abs(v.z));
-
-		float2_t result = make_float2(v.x * l1norm_inv, v.y * l1norm_inv);
-		if (v.z < 0.0f)
-			result = (make_float2(1.0f) - make_float2(hippt::abs(result.y), hippt::abs(result.x))) * sign_not_zero(make_float2(result.x, result.y));
-
-		return result;
-	}
-
-	HIPRT_DEVICE float sign_not_zero(float k) const
+	HIPRT_DEVICE static float sign_not_zero(float k)
 	{
 		return k >= 0.0f ? 1.0f : -1.0f;
 	}
 
-	HIPRT_DEVICE float2_t sign_not_zero(float2_t v) const
+	HIPRT_DEVICE static float2_t sign_not_zero(float2_t v)
 	{
 		return make_float2(sign_not_zero(v.x), sign_not_zero(v.y));
-	}
-
-	HIPRT_DEVICE float3_t final_decode(float x, float y) const
-	{
-		float3_t v = make_float3(x, y, 1.0f - abs(x) - abs(y));
-		if (v.z < 0.0f)
-		{
-			float2_t temp = make_float2(v.x, v.y);
-			v.x			  = (1.0f - hippt::abs(temp.y)) * sign_not_zero(temp.x);
-			v.y			  = (1.0f - hippt::abs(temp.x)) * sign_not_zero(temp.y);
-		}
-		return hippt::normalize(v);
 	}
 
 	HIPRT_DEVICE float2_t Snorm12_2x_as_Uchar_to_packed_float2(unsigned char x, unsigned char y, unsigned char z) const
@@ -385,6 +391,57 @@ private:
 	// This padding here is theoretically better anyways thanks to the 4 bytes alignment that it
 	// provides instead of the 3-bytes alignement of the default packed struct (which is poor access pattern on the GPU)
 	unsigned char padding = 0;
+};
+
+/**
+ * Unit vector in 32 bits: octahedral encoding [1] with two 16-bit signed normalized coordinates, 16 times finer than the 12-bit coordinates
+ * of Octahedral24BitNormalPadded32b. For the axes of the nodes of the SG light tree, whose orientation cones are widened by the encoding error
+ * of their axis (LightTreeSGBuilder::set_device_node_orientation_cone()): the finer the encoding, the less the cones are widened
+ *
+ * Reference:
+ *
+ * [1] [Survey of Efficient Representations for Independent Unit Vectors, Cigolle et al., 2014]
+ */
+struct GPU_CPU_ALIGN(4) Octahedral32BitNormal
+{
+public:
+	HIPRT_DEVICE Octahedral32BitNormal() {}
+	HIPRT_DEVICE Octahedral32BitNormal(float3_t normal)
+	{
+		pack(normal);
+	}
+
+	HIPRT_DEVICE void pack(float3_t normal)
+	{
+		float2_t encoded = Octahedral24BitNormalPadded32b::octahedral_encode(normal);
+
+		unsigned int packed_x = static_cast<unsigned int>(pack_Snorm16(encoded.x)) & 0xFFFFu;
+		unsigned int packed_y = static_cast<unsigned int>(pack_Snorm16(encoded.y)) & 0xFFFFu;
+
+		m_packed = packed_x | (packed_y << 16);
+	}
+
+	/**
+	 * Returns the normal that was packed in there
+	 *
+	 * The returned normal is normalized
+	 */
+	HIPRT_DEVICE float3_t unpack() const
+	{
+		// The left shift puts the sign bit of the low coordinate in bit 31 so that the arithmetic right shift sign-extends it
+		int quantized_x = static_cast<int>(m_packed << 16) >> 16;
+		int quantized_y = static_cast<int>(m_packed) >> 16;
+
+		return Octahedral24BitNormalPadded32b::final_decode(quantized_x * (1.0f / 32767.0f), quantized_y * (1.0f / 32767.0f));
+	}
+
+private:
+	HIPRT_DEVICE static int pack_Snorm16(float value)
+	{
+		return static_cast<int>(roundf(hippt::clamp(-1.0f, 1.0f, value) * 32767.0f));
+	}
+
+	unsigned int m_packed = 0;
 };
 
 /**

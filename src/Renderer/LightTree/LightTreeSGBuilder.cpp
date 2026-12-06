@@ -5,6 +5,9 @@
 
 #include "Renderer/LightTree/LightTreeSGBuilder.h"
 
+#include <algorithm>
+#include <cmath>
+
 void LightTreeSGBuilder::build_light_tree(const std::vector<int>& emissive_triangles_primitive_indices,
 										  const std::vector<float>& triangles_average_emissive_power_luminance,
 										  const std::vector<int>& triangle_indices,
@@ -252,6 +255,79 @@ float LightTreeSGBuilder::bounds_sphere_radius(const AABB& bounds, float3_t cent
 	}
 
 	return hippt::sqrt(radius_squared);
+}
+
+void LightTreeSGBuilder::set_device_node_orientation_cone(LightTreeSGNodeDevice& device_node, float3_t orientation_axis, float theta_o)
+{
+	double pi = 3.14159265358979323846;
+	double widened_theta_o;
+
+	if (orientation_axis.x == LIGHT_TREE_ATS_NODE_UNINITIALIZED_AXIS || hippt::length(orientation_axis) < 0.5f)
+	{
+		// No orientation axis: a cone that contains every direction, the cone test never rejects the node
+		device_node.packed_orientation_axis.pack(make_float3(0.0f, 0.0f, 1.0f));
+
+		widened_theta_o = pi;
+	}
+	else
+	{
+		device_node.packed_orientation_axis.pack(orientation_axis);
+		float3_t decoded_axis = device_node.packed_orientation_axis.unpack();
+
+		// Angle between the axis and its decoded value, in double precision and with atan2: the acos of a dot product this close to 1 would
+		// lose most of its bits
+		double cross_x	   = static_cast<double>(orientation_axis.y) * decoded_axis.z - static_cast<double>(orientation_axis.z) * decoded_axis.y;
+		double cross_y	   = static_cast<double>(orientation_axis.z) * decoded_axis.x - static_cast<double>(orientation_axis.x) * decoded_axis.z;
+		double cross_z	   = static_cast<double>(orientation_axis.x) * decoded_axis.y - static_cast<double>(orientation_axis.y) * decoded_axis.x;
+		double dot_product = static_cast<double>(orientation_axis.x) * decoded_axis.x + static_cast<double>(orientation_axis.y) * decoded_axis.y +
+							 static_cast<double>(orientation_axis.z) * decoded_axis.z;
+		double axis_error = std::atan2(std::sqrt(cross_x * cross_x + cross_y * cross_y + cross_z * cross_z), dot_product);
+
+		// Covers the float rounding of the decoding on the GPU, whose results may differ from the decoding here by a few ulps
+		double rounding_margin = 1.0e-6;
+
+		// A direction within theta_o of the axis is within theta_o + axis_error of the decoded axis
+		widened_theta_o = std::min(pi, static_cast<double>(theta_o) + axis_error + rounding_margin);
+	}
+
+	double cos_widened_theta_o = std::cos(widened_theta_o);
+	float cos_theta_o		   = static_cast<float>(cos_widened_theta_o);
+
+	// Rounded toward -1: the float cosine is the cosine of an angle at least as wide as the widened cone. For a flat light (theta_o = 0), the
+	// cosine of the widened angle rounds to 1.0f and would give back a cone of angle 0
+	if (static_cast<double>(cos_theta_o) > cos_widened_theta_o)
+		cos_theta_o = std::nextafter(cos_theta_o, -1.0f);
+
+	device_node.cos_theta_o = cos_theta_o;
+}
+
+void LightTreeSGBuilder::set_device_node_bounds(LightTreeSGNodeDevice& device_node, const AABB& bounds)
+{
+	float levels_per_unit = 0.0f;
+	if (device_node.support_radius > 0.0f)
+		levels_per_unit = LightTreeSGNodeDevice::BOUNDS_OFFSET_QUANTIZATION_LEVELS / device_node.support_radius;
+
+	float3_t min_offsets = bounds.mini - device_node.spatial_mean;
+	float3_t max_offsets = bounds.maxi - device_node.spatial_mean;
+
+	device_node.packed_bounds_offsets_x = pack_bounds_offsets(min_offsets.x, max_offsets.x, levels_per_unit);
+	device_node.packed_bounds_offsets_y = pack_bounds_offsets(min_offsets.y, max_offsets.y, levels_per_unit);
+	device_node.packed_bounds_offsets_z = pack_bounds_offsets(min_offsets.z, max_offsets.z, levels_per_unit);
+}
+
+unsigned int LightTreeSGBuilder::pack_bounds_offsets(float min_offset, float max_offset, float levels_per_unit)
+{
+	// Rounded outward and then moved one more level outward: the GPU decodes spatial_mean + offset with float roundings, which move the
+	// decoded bound by much less than a level, but possibly toward the inside of the bounds
+	int min_level = static_cast<int>(std::floor(static_cast<double>(min_offset) * levels_per_unit)) - 1;
+	int max_level = static_cast<int>(std::ceil(static_cast<double>(max_offset) * levels_per_unit)) + 1;
+
+	// 'support_radius' bounds the offsets up to its float rounding: the levels only reach +-32767 for a bound at 'support_radius', two levels
+	// past BOUNDS_OFFSET_QUANTIZATION_LEVELS
+	min_level = std::max(min_level, -32767);
+	max_level = std::min(max_level, 32767);
+
+	return (static_cast<unsigned int>(min_level) & 0xFFFFu) | ((static_cast<unsigned int>(max_level) & 0xFFFFu) << 16);
 }
 
 void LightTreeSGBuilder::cleanup()
