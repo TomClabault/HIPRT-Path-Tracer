@@ -1002,6 +1002,10 @@ void GPURenderer::set_hiprt_scene_from_scene(const Scene& scene)
 	m_hiprt_scene.total_triangle_count		   = scene.triangles_vertex_indices.size() / 3;
 	rebuild_bvh(m_hiprt_scene.whole_scene_BLAS, hiprtBuildFlagBitPreferHighQualityBuild, true, true);
 
+	// The emissive triangle indices are filled by the emissive triangles parsing thread that the scene parser started: until that thread is done,
+	// the vector is still growing and its storage can be reallocated while it is read
+	ThreadManager::join_threads(ThreadManager::SCENE_LOADING_PARSE_EMISSIVE_TRIANGLES);
+
 	{
 		GPUMemoryCategoryScope emissive_memory_category_scope(GPUMemoryTracker::SCENE_EMISSIVE_TRIANGLES_CATEGORY);
 
