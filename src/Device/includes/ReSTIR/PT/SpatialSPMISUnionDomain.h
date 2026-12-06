@@ -422,7 +422,7 @@ HIPRT_DEVICE float spmis_union_domain_center_bsdf_value(const HIPRTRenderData& r
 		return center_bsdf.lambertian_proxy_luminance * cosine_center;
 
 	return ReSTIR_PT_target_function_bsdf_approximation_lobe_value(render_data, center_bsdf.lobe, center_surface.shading_normal, center_surface.view_direction,
-																   incident_direction, center_bsdf.view_cosine, cosine_center, false);
+																   incident_direction, center_bsdf.view_cosine, cosine_center, false, false);
 }
 
 /**
