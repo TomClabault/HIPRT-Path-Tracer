@@ -919,19 +919,21 @@ void ReSTIRPTRenderPass::launch_initial_candidates_pass(HIPRTRenderData& render_
 
 void ReSTIRPTRenderPass::launch_spmis_create_reuse_cells_pass(HIPRTRenderData& render_data,
 															  GPUKernelCompilerOptions& compiler_options,
-															  ReSTIRPTReservoir* input_reservoirs)
+															  ReSTIRPTReservoir* input_reservoirs,
+															  bool reset_cells_data)
 {
 	// The primary cells compute their variance at the first frame of a render only
 	bool compute_cell_variance_next_frame = false;
 
-	launch_spmis_create_reuse_cells_pass(render_data, compiler_options, input_reservoirs, m_spmis_data, compute_cell_variance_next_frame);
+	launch_spmis_create_reuse_cells_pass(render_data, compiler_options, input_reservoirs, m_spmis_data, compute_cell_variance_next_frame, reset_cells_data);
 }
 
 void ReSTIRPTRenderPass::launch_spmis_create_reuse_cells_pass(HIPRTRenderData& render_data,
 															  GPUKernelCompilerOptions& compiler_options,
 															  ReSTIRPTReservoir* input_reservoirs,
 															  ReSTIRPTSPMISDataHost<OrochiBuffer>& spmis_data,
-															  bool& compute_cell_variance_next_frame)
+															  bool& compute_cell_variance_next_frame,
+															  bool reset_cells_data)
 {
 	if (compiler_options.get_macro_value(GPUKernelCompilerOptions::RESTIR_PT_MIS_WEIGHTS_TYPE) != RESTIR_PT_MIS_WEIGHTS_TYPE_STOCHASTIC_PAIRWISE_MIS &&
 		compiler_options.get_macro_value(GPUKernelCompilerOptions::RESTIR_PT_MIS_WEIGHTS_TYPE) != RESTIR_PT_MIS_WEIGHTS_TYPE_STOCHASTIC_PAIRWISE_MIS_DEFENSIVE)
@@ -941,10 +943,14 @@ void ReSTIRPTRenderPass::launch_spmis_create_reuse_cells_pass(HIPRTRenderData& r
 	const ReSTIRPTSPMISSettings& spmis_settings = render_data.render_settings.restir_pt_settings.spmis_settings;
 
 	unsigned int num_cells = spmis_settings.pixel_hashes_count;
-	upload_render_data(ReSTIRPTRenderPass::RESTIR_PT_SPMIS_RESET_CELLS_DATA_KERNEL_ID, render_data);
-	void* reset_counters_launch_args[] = { &num_cells };
-	m_kernels[ReSTIRPTRenderPass::RESTIR_PT_SPMIS_RESET_CELLS_DATA_KERNEL_ID]->launch_asynchronous(KernelBlockWidthHeight, 1, num_cells, 1,
-																								   reset_counters_launch_args, m_renderer->get_main_stream());
+
+	if (reset_cells_data)
+	{
+		upload_render_data(ReSTIRPTRenderPass::RESTIR_PT_SPMIS_RESET_CELLS_DATA_KERNEL_ID, render_data);
+		void* reset_counters_launch_args[] = { &num_cells };
+		m_kernels[ReSTIRPTRenderPass::RESTIR_PT_SPMIS_RESET_CELLS_DATA_KERNEL_ID]->launch_asynchronous(
+			KernelBlockWidthHeight, 1, num_cells, 1, reset_counters_launch_args, m_renderer->get_main_stream());
+	}
 
 	unsigned short int* cell_counters = spmis_data.m_spmis_data.get_buffer<ReSTIRPTSPMISDataHostBuffers::RESTIR_PT_SPMIS_CELL_COUNTERS>().get_device_pointer();
 	unsigned short int* cell_non_zero_reservoir_counters =
@@ -1224,7 +1230,11 @@ void ReSTIRPTRenderPass::launch_spatial_reuse_pass(HIPRTRenderData& render_data,
 			if (delta_replay)
 				launch_delta_replay_mirror_passes(render_data);
 
-			launch_spmis_create_reuse_cells_pass(render_data, compiler_options, render_data.render_settings.restir_pt_settings.spatial_pass.input_reservoirs);
+			// The cells were emptied by the ReSTIR_PT_SPMIS_ResetBuffers at the end of the last sample: only the cell builds of the later spatial passes
+			// empty the counts of the cell build before them
+			bool reset_cells_data = pass_index > 0;
+			launch_spmis_create_reuse_cells_pass(render_data, compiler_options, render_data.render_settings.restir_pt_settings.spatial_pass.input_reservoirs,
+												 reset_cells_data);
 
 			// The union domain reuse and the legacy single reuse cell path are separate kernels: each one only carries the code of its own path
 			if (use_spmis_union_domain_kernels(render_data, compiler_options))

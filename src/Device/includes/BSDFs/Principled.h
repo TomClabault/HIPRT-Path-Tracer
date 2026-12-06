@@ -1855,8 +1855,8 @@ HIPRT_DEVICE static ColorRGB32F principled_bsdf_sample(
 
 		// Giving some information about what the BSDF sampled to the caller
 		bsdf_context.incident_light_info = BSDFIncidentLightInfo::LIGHT_DIRECTION_SAMPLED_FROM_DIFFUSE_LOBE;
-		output_direction				 = local_to_world_frame(TR_coat, BR_coat, bsdf_context.shading_normal,
-																principled_coat_sample(render_data, bsdf_context, local_view_direction_rotated_coat, random_number_generator));
+		output_direction = local_to_world_frame(TR_coat, BR_coat, bsdf_context.shading_normal,
+												principled_coat_sample(render_data, bsdf_context, local_view_direction_rotated_coat, random_number_generator));
 	}
 	else if (rand_1 < cdf1)
 	{

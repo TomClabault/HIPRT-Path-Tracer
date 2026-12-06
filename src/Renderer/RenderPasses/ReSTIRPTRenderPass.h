@@ -189,16 +189,23 @@ public:
 
 	void configure_initial_candidates_pass(HIPRTRenderData& render_data);
 	void launch_initial_candidates_pass(HIPRTRenderData& render_data);
-	void launch_spmis_create_reuse_cells_pass(HIPRTRenderData& render_data, GPUKernelCompilerOptions& compiler_options, ReSTIRPTReservoir* input_reservoirs);
+	void launch_spmis_create_reuse_cells_pass(HIPRTRenderData& render_data,
+											  GPUKernelCompilerOptions& compiler_options,
+											  ReSTIRPTReservoir* input_reservoirs,
+											  bool reset_cells_data);
 	/**
 	 * The cell build of the SPMIS cells 'spmis_data' (the primary ones, or those of a level of the delta replay shift). 'compute_cell_variance_next_frame'
-	 * forces the cell variance computation of the first frame that uses these cells and is reset once done
+	 * forces the cell variance computation of the first frame that uses these cells and is reset once done.
+	 *
+	 * 'reset_cells_data' empties the counts, offsets and sorted pixels of the cells first. It is only needed when a cell build already ran on these
+	 * cells since the last ReSTIR_PT_SPMIS_ResetBuffers, which empties them too
 	 */
 	void launch_spmis_create_reuse_cells_pass(HIPRTRenderData& render_data,
 											  GPUKernelCompilerOptions& compiler_options,
 											  ReSTIRPTReservoir* input_reservoirs,
 											  ReSTIRPTSPMISDataHost<OrochiBuffer>& spmis_data,
-											  bool& compute_cell_variance_next_frame);
+											  bool& compute_cell_variance_next_frame,
+											  bool reset_cells_data);
 	void resize_cdf_luts_buffer(HIPRTRenderData& render_data, unsigned int cell_alive_count);
 	/**
 	 * Number of blocks of 'block_size' threads of the SPMIS cell kernel 'kernel_id' (build CDFs, cells variance, build alias tables): enough to fill the GPU
