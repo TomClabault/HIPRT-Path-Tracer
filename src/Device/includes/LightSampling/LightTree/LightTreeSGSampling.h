@@ -271,6 +271,11 @@ HIPRT_DEVICE LightTreeSGChildren light_tree_sg_evaluate_children(const LightTree
 	{
 		const LightTreeSGNodeDevice& child_node = nodes[left_child_index + child];
 
+		// The traversal fields are read once, with the fields of the importance. Read in the selects below, which compile to a branch on
+		// 'is_left_child', each field would be loaded again on both sides of the branch: two more memory instructions per child
+		unsigned int triangle_count							  = child_node.triangle_count;
+		unsigned int left_child_index_or_first_triangle_index = child_node.left_child_index_or_first_triangle_index;
+
 		float importance = light_tree_sg_node_importance(child_node, spec_data, shading_point, view_direction, shading_normal, specular, alpha_x, alpha_y);
 
 		// Selects instead of indexing arrays with 'child': an array indexed in a loop that is not unrolled would live in scratch memory
@@ -279,13 +284,13 @@ HIPRT_DEVICE LightTreeSGChildren light_tree_sg_evaluate_children(const LightTree
 		children.left_importance  = is_left_child ? importance : children.left_importance;
 		children.right_importance = is_left_child ? children.right_importance : importance;
 
-		children.left_triangle_count  = is_left_child ? child_node.triangle_count : children.left_triangle_count;
-		children.right_triangle_count = is_left_child ? children.right_triangle_count : child_node.triangle_count;
+		children.left_triangle_count  = is_left_child ? triangle_count : children.left_triangle_count;
+		children.right_triangle_count = is_left_child ? children.right_triangle_count : triangle_count;
 
 		children.left_child_index_or_first_triangle_index =
-			is_left_child ? child_node.left_child_index_or_first_triangle_index : children.left_child_index_or_first_triangle_index;
+			is_left_child ? left_child_index_or_first_triangle_index : children.left_child_index_or_first_triangle_index;
 		children.right_child_index_or_first_triangle_index =
-			is_left_child ? children.right_child_index_or_first_triangle_index : child_node.left_child_index_or_first_triangle_index;
+			is_left_child ? children.right_child_index_or_first_triangle_index : left_child_index_or_first_triangle_index;
 	}
 
 	return children;
