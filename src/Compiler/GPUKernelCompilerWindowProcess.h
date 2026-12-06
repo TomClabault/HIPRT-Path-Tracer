@@ -14,6 +14,7 @@
 #include <string>
 
 class GPUKernel;
+struct HIPRTOrochiCtx;
 
 class GPUKernelCompilerWindowProcess
 {
@@ -37,7 +38,7 @@ public:
 		bool use_compiler_cache,
 		hiprtFuncNameSet* function_name_sets,
 		const std::string& additional_cache_key,
-		int device_index);
+		const HIPRTOrochiCtx& hiprt_orochi_ctx);
 
 	static std::string read_worker_output(void* output_read_handle);
 	static void print_worker_output(const std::string& output);

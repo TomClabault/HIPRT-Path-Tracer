@@ -26,7 +26,13 @@ struct GPUKernelCompilerWindowProcessCompilationRequest
 	std::vector<GPUKernelCompilerWindowProcessFunctionNameSet> function_name_sets;
 	std::string additional_cache_key;
 
-	int device_index = 0;
+	// Description of the device that the kernel is compiled for. The worker process does not create any GPU context
+	// and HIPRT needs these properties for the compiler options and the compiler cache key, which must be the same
+	// as the ones of the parent process so that the parent process finds the compiled kernel in the cache
+	bool is_nvidia_device = false;
+	std::string device_name;
+	std::string device_gcn_arch_name;
+	int driver_version = 0;
 };
 
 #endif // #ifndef GPU_KERNEL_COMPILER_WINDOW_PROCESS_COMPILATION_REQUEST_H

@@ -7,6 +7,7 @@
 #include "Compiler/GPUKernelCompilerWindowProcessCacheLock.h"
 #include "Compiler/GPUKernelCompilerWindowProcessSerialization.h"
 #include "Compiler/GPUKernel.h"
+#include "HIPRT-Orochi/HIPRTOrochiCtx.h"
 
 #include <atomic>
 #include <iostream>
@@ -27,7 +28,7 @@ GPUKernelCompilerWindowProcessCompilationRequest GPUKernelCompilerWindowProcess:
 	bool use_compiler_cache,
 	hiprtFuncNameSet* function_name_sets,
 	const std::string& additional_cache_key,
-	int device_index)
+	const HIPRTOrochiCtx& hiprt_orochi_ctx)
 {
 	GPUKernelCompilerWindowProcessCompilationRequest request;
 	request.kernel_file_path			   = kernel.get_kernel_file_path();
@@ -39,7 +40,10 @@ GPUKernelCompilerWindowProcessCompilationRequest GPUKernelCompilerWindowProcess:
 	request.use_compiler_cache			   = use_compiler_cache;
 	request.has_function_name_sets		   = function_name_sets != nullptr;
 	request.additional_cache_key		   = additional_cache_key;
-	request.device_index				   = device_index;
+	request.is_nvidia_device			   = hiprt_orochi_ctx.hiprt_ctx_input.deviceType == hiprtDeviceNVIDIA;
+	request.device_name					   = hiprt_orochi_ctx.device_properties.name;
+	request.device_gcn_arch_name		   = hiprt_orochi_ctx.device_properties.gcnArchName;
+	request.driver_version				   = hiprt_orochi_ctx.driver_version;
 
 	if (function_name_sets != nullptr && num_geom_types > 0 && num_ray_types > 0)
 	{
@@ -228,7 +232,7 @@ bool GPUKernelCompilerWindowProcess::compile(const GPUKernelCompilerWindowProces
 	{
 		return false;
 	}
-#else // #ifdef _WIN32
+#else  // #ifdef _WIN32
 	(void)request;
 	return false;
 #endif // _WIN32 // #ifdef _WIN32

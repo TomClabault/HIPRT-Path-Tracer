@@ -8,7 +8,6 @@
 
 #include "Compiler/GPUKernelCompilerWindowProcessCompilationRequest.h"
 
-#include <Orochi/Orochi.h>
 #include <hiprt/hiprt.h>
 
 #include <filesystem>
@@ -19,8 +18,8 @@ public:
 	static int run(const std::filesystem::path& request_file_path);
 
 private:
-	static bool initialize_worker_context(int device_index, hiprtContext& hiprt_context_out, oroCtx& orochi_context_out);
-	static void destroy_worker_context(hiprtContext hiprt_context, oroCtx orochi_context);
+	static bool initialize_worker_context(const GPUKernelCompilerWindowProcessCompilationRequest& request, hiprtContext& hiprt_context_out);
+	static void destroy_worker_context(hiprtContext hiprt_context);
 	static bool compile_in_worker(const GPUKernelCompilerWindowProcessCompilationRequest& request);
 };
 

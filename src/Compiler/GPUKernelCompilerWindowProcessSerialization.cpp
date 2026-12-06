@@ -165,7 +165,8 @@ bool GPUKernelCompilerWindowProcessSerialization::write_request(const std::files
 			return false;
 	}
 
-	if (!write_string(output, request.additional_cache_key) || !write_int(output, request.device_index))
+	if (!write_string(output, request.additional_cache_key) || !write_bool(output, request.is_nvidia_device) || !write_string(output, request.device_name) ||
+		!write_string(output, request.device_gcn_arch_name) || !write_int(output, request.driver_version))
 
 		return false;
 
@@ -227,5 +228,6 @@ bool GPUKernelCompilerWindowProcessSerialization::read_request(const std::filesy
 		}
 	}
 
-	return read_string(input, request.additional_cache_key) && read_int(input, request.device_index);
+	return read_string(input, request.additional_cache_key) && read_bool(input, request.is_nvidia_device) && read_string(input, request.device_name) &&
+		   read_string(input, request.device_gcn_arch_name) && read_int(input, request.driver_version);
 }

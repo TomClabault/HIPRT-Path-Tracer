@@ -122,6 +122,7 @@ struct HIPRTOrochiCtx
 		OROCHI_CHECK_ERROR(oroCtxCreate(&orochi_ctx, 0, orochi_device));
 
 		OROCHI_CHECK_ERROR(oroGetDeviceProperties(&device_properties, orochi_device));
+		OROCHI_CHECK_ERROR(oroDriverGetVersion(&driver_version));
 
 		g_imgui_logger.add_line(ImGuiLoggerSeverity::IMGUI_LOGGER_INFO, "HIPRT ver.%s", HIPRT_VERSION_STR);
 		g_imgui_logger.add_line(ImGuiLoggerSeverity::IMGUI_LOGGER_INFO, "Executing on '%s'\n", device_properties.name);
@@ -160,6 +161,8 @@ struct HIPRTOrochiCtx
 	oroCtx orochi_ctx				= nullptr;
 	oroDevice orochi_device			= -1;
 	oroDeviceProp device_properties = {};
+	// Driver version, part of the HIPRT compiler cache key
+	int driver_version = 0;
 
 	hiprtContext hiprt_ctx = nullptr;
 };

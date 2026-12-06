@@ -105,7 +105,7 @@ oroFunction_t GPUKernelCompiler::compile_kernel(GPUKernel& kernel,
 	{
 		GPUKernelCompilerWindowProcessCompilationRequest request = GPUKernelCompilerWindowProcess::make_window_process_compilation_request(
 			kernel, additional_include_dirs, compiler_options, num_geom_types, num_ray_types, use_shader_cache, function_name_sets, additional_cache_key,
-			hiprt_orochi_ctx->device_index);
+			*hiprt_orochi_ctx);
 		if (!GPUKernelCompilerWindowProcess::compile(request))
 		{
 			g_imgui_logger.add_line(ImGuiLoggerSeverity::IMGUI_LOGGER_ERROR, "Unable to compile kernel \"%s\" in the worker process. Cannot continue.",

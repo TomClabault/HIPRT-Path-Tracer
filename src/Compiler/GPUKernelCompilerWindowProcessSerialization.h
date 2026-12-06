@@ -21,7 +21,7 @@ public:
 
 private:
 	static constexpr unsigned int REQUEST_FILE_MAGIC		 = 0x47504B43;
-	static constexpr unsigned int REQUEST_FILE_VERSION		 = 1;
+	static constexpr unsigned int REQUEST_FILE_VERSION		 = 2;
 	static constexpr unsigned int MAX_SERIALIZED_STRING_SIZE = 64 * 1024 * 1024;
 	static constexpr unsigned int MAX_SERIALIZED_VECTOR_SIZE = 1 * 1024 * 1024;
 

@@ -84,7 +84,10 @@ unsigned long long GPUKernelCompilerWindowProcessCacheLock::get_request_hash(con
 	}
 
 	GPUKernelCompilerWindowProcessCacheLock::update_request_hash(request_hash, request.additional_cache_key);
-	GPUKernelCompilerWindowProcessCacheLock::update_request_hash(request_hash, request.device_index);
+	GPUKernelCompilerWindowProcessCacheLock::update_request_hash(request_hash, request.is_nvidia_device);
+	GPUKernelCompilerWindowProcessCacheLock::update_request_hash(request_hash, request.device_name);
+	GPUKernelCompilerWindowProcessCacheLock::update_request_hash(request_hash, request.device_gcn_arch_name);
+	GPUKernelCompilerWindowProcessCacheLock::update_request_hash(request_hash, request.driver_version);
 
 	return request_hash;
 }

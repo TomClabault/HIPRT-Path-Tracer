@@ -16,54 +16,36 @@
 #undef min
 #undef max
 
-bool GPUKernelCompilerWorker::initialize_worker_context(int device_index, hiprtContext& hiprt_context_out, oroCtx& orochi_context_out)
+bool GPUKernelCompilerWorker::initialize_worker_context(const GPUKernelCompilerWindowProcessCompilationRequest& request, hiprtContext& hiprt_context_out)
 {
-#ifdef OROCHI_ENABLE_CUEW
-	int error_initialize = oroInitialize(static_cast<oroApi>(ORO_API_CUDA), 0);
-#else
-	int error_initialize = oroInitialize(static_cast<oroApi>(ORO_API_HIP), 0);
-#endif
-	if (error_initialize != oroSuccess || oroInit(0) != oroSuccess)
+	// The worker only compiles the kernel into the HIPRT cache, the parent process then loads it from there.
+	// A HIPRT compiler context only loads the runtime compiler library: it does not load the GPU driver library nor create
+	// any GPU context. Initializing the GPU runtime would make every worker process a client of the GPU driver and of the
+	// tools connected to it: the Radeon Developer Panel loses its connection to the driver when many worker processes
+	// connect to it at once.
+	hiprtCompilerContextCreationInput context_input = {};
+	context_input.deviceType						= request.is_nvidia_device ? hiprtDeviceNVIDIA : hiprtDeviceAMD;
+	context_input.deviceName						= request.device_name.c_str();
+	context_input.gcnArchName						= request.device_gcn_arch_name.c_str();
+	context_input.driverVersion						= request.driver_version;
+
+	if (hiprtCreateCompilerContext(HIPRT_API_VERSION, context_input, hiprt_context_out) != hiprtSuccess)
 		return false;
 
-	oroDevice orochi_device = 0;
-	if (oroDeviceGet(&orochi_device, device_index) != oroSuccess || oroCtxCreate(&orochi_context_out, 0, orochi_device) != oroSuccess)
-		return false;
-
-	oroDeviceProp device_properties = {};
-	if (oroGetDeviceProperties(&device_properties, orochi_device) != oroSuccess)
-		return false;
-
-	hiprtContextCreationInput context_input = { nullptr, -1, hiprtDeviceAMD };
-	context_input.ctxt						= oroGetRawCtx(orochi_context_out);
-	context_input.device					= oroGetRawDevice(orochi_device);
-
-	if (std::string(device_properties.name).find("NVIDIA") != std::string::npos)
-		context_input.deviceType = hiprtDeviceNVIDIA;
-
-	if (hiprtCreateContext(HIPRT_API_VERSION, context_input, hiprt_context_out) != hiprtSuccess)
-		return false;
-
-	if (hiprtSetLogLevel(hiprt_context_out, hiprtLogLevelError) != hiprtSuccess)
-		return false;
-
-	return oroCtxSetCurrent(orochi_context_out) == oroSuccess;
+	return hiprtSetLogLevel(hiprt_context_out, hiprtLogLevelError) == hiprtSuccess;
 }
 
-void GPUKernelCompilerWorker::destroy_worker_context(hiprtContext hiprt_context, oroCtx orochi_context)
+void GPUKernelCompilerWorker::destroy_worker_context(hiprtContext hiprt_context)
 {
 	if (hiprt_context != nullptr)
 		hiprtDestroyContext(hiprt_context);
-
-	if (orochi_context != nullptr)
-		oroCtxDestroy(orochi_context);
 }
 
 bool GPUKernelCompilerWorker::compile_in_worker(const GPUKernelCompilerWindowProcessCompilationRequest& request)
 {
-	if (request.num_geom_types < 0 || request.num_ray_types < 0 || request.device_index < 0)
+	if (request.num_geom_types < 0 || request.num_ray_types < 0 || request.device_name.empty())
 	{
-		std::cout << "Invalid kernel compiler request dimensions or device index." << std::endl;
+		std::cout << "Invalid kernel compiler request dimensions or device description." << std::endl;
 		return false;
 	}
 
@@ -97,11 +79,10 @@ bool GPUKernelCompilerWorker::compile_in_worker(const GPUKernelCompilerWindowPro
 	}
 
 	hiprtContext hiprt_context = nullptr;
-	oroCtx orochi_context	   = nullptr;
-	if (!GPUKernelCompilerWorker::initialize_worker_context(request.device_index, hiprt_context, orochi_context))
+	if (!GPUKernelCompilerWorker::initialize_worker_context(request, hiprt_context))
 	{
 		std::cout << "Unable to initialize the worker HIPRT context." << std::endl;
-		GPUKernelCompilerWorker::destroy_worker_context(hiprt_context, orochi_context);
+		GPUKernelCompilerWorker::destroy_worker_context(hiprt_context);
 		return false;
 	}
 
@@ -111,7 +92,7 @@ bool GPUKernelCompilerWorker::compile_in_worker(const GPUKernelCompilerWindowPro
 		   request.compiler_options, static_cast<unsigned int>(request.num_geom_types), static_cast<unsigned int>(request.num_ray_types),
 		   request.use_compiler_cache, request.has_function_name_sets ? function_name_sets.data() : nullptr, request.additional_cache_key, nullptr, false);
 
-	GPUKernelCompilerWorker::destroy_worker_context(hiprt_context, orochi_context);
+	GPUKernelCompilerWorker::destroy_worker_context(hiprt_context);
 
 	if (compile_status != hiprtSuccess)
 	{
