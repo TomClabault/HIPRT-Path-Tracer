@@ -5580,8 +5580,12 @@ void ImGuiSettingsWindow::draw_performance_metrics_panel()
 {
 	HIPRTRenderSettings& render_settings = m_renderer->get_render_settings();
 
-	if (!ImGui::CollapsingHeader("Performance metrics"))
+	// The kernels are only timed while this panel is open: the two events recorded around every kernel launch cost GPU time even when no one reads
+	// the times. The frame time does not need them, it is measured around each sample
+	bool performance_metrics_panel_open = ImGui::CollapsingHeader("Performance metrics");
+	GPUKernel::set_measure_execution_times_globally(performance_metrics_panel_open);
 
+	if (!performance_metrics_panel_open)
 		return;
 
 	ImGui::TreePush("Performance metrics tree");

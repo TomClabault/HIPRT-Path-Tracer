@@ -70,6 +70,11 @@ void RenderPass::update_perf_metrics(std::shared_ptr<PerformanceMetricsComputer>
 		// No metrics to update if the render pass is disabled / not being used
 		return;
 
+	if (!GPUKernel::is_measuring_execution_times_globally())
+		// The kernels are only timed while the performance metrics panel of the UI is open: their zero times of the other frames would lower the
+		// averages of the panel
+		return;
+
 	// Add the render pass times computed by 'compute_render_times()' (which was called before
 	// 'update_perf_metrics') into the performance metrics computer
 	std::unordered_map<std::string, float>& render_pass_times = m_renderer->get_render_pass_times();

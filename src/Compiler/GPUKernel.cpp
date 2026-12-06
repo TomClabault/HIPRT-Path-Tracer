@@ -17,6 +17,9 @@ extern ImGuiLogger g_imgui_logger;
 const std::vector<std::string> GPUKernel::COMMON_ADDITIONAL_KERNEL_INCLUDE_DIRS = { KERNEL_COMPILER_ADDITIONAL_INCLUDE, DEVICE_INCLUDES_DIRECTORY,
 																					OROCHI_INCLUDES_DIRECTORY, "./" };
 
+// Off until the UI opens its performance metrics panel
+std::atomic<bool> GPUKernel::m_measure_execution_times_globally = false;
+
 GPUKernel::GPUKernel() = default;
 
 GPUKernel::GPUKernel(const std::string& kernel_name) : GPUKernel()
@@ -253,13 +256,15 @@ void GPUKernel::launch_asynchronous_3D_block_count(
 		return;
 	}
 
-	if (m_measure_execution_time)
+	// Read once: the global switch can change between the two events of this launch, and a stop event without its start event has no elapsed time
+	bool measure_execution_time = m_measure_execution_time && m_measure_execution_times_globally.load();
+	if (measure_execution_time)
 		record_execution_start(stream);
 
 	OROCHI_CHECK_ERROR(oroModuleLaunchKernel(m_kernel_function, block_count_x, block_count_y, block_count_z, block_size_x, block_size_y, block_size_z, 0,
 											 stream, launch_args, 0));
 
-	if (m_measure_execution_time)
+	if (measure_execution_time)
 		record_execution_stop(stream);
 }
 
@@ -389,6 +394,16 @@ void GPUKernel::set_measure_execution_time(bool measure_execution_time)
 	}
 }
 
+bool GPUKernel::is_measuring_execution_times_globally()
+{
+	return m_measure_execution_times_globally.load();
+}
+
+void GPUKernel::set_measure_execution_times_globally(bool measure_execution_times)
+{
+	m_measure_execution_times_globally.store(measure_execution_times);
+}
+
 void GPUKernel::launch_asynchronous(int block_size_x, int block_size_y, int nb_threads_x, int nb_threads_y, void** launch_args, oroStream_t stream)
 {
 	launch_asynchronous_3D(block_size_x, block_size_y, 1, nb_threads_x, nb_threads_y, 1, launch_args, stream);
@@ -397,11 +412,13 @@ void GPUKernel::launch_asynchronous(int block_size_x, int block_size_y, int nb_t
 void GPUKernel::launch_asynchronous_3D(
 	int block_size_x, int block_size_y, int block_size_z, int nb_threads_x, int nb_threads_y, int nb_threads_z, void** launch_args, oroStream_t stream)
 {
-	if (m_measure_execution_time)
+	// Read once: the global switch can change between the two events of this launch, and a stop event without its start event has no elapsed time
+	bool measure_execution_time = m_measure_execution_time && m_measure_execution_times_globally.load();
+	if (measure_execution_time)
 		record_execution_start(stream);
 
 	launch_3D_block_size(block_size_x, block_size_y, block_size_z, nb_threads_x, nb_threads_y, nb_threads_z, launch_args, stream);
 
-	if (m_measure_execution_time)
+	if (measure_execution_time)
 		record_execution_stop(stream);
 }

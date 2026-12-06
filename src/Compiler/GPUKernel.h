@@ -9,6 +9,7 @@
 #include "Compiler/GPUKernelCompilerOptions.h"
 #include "HIPRT-Orochi/HIPRTOrochiCtx.h"
 
+#include <atomic>
 #include <hiprt/hiprt.h>
 #include <memory>
 #include <Orochi/Orochi.h>
@@ -183,6 +184,15 @@ public:
 	bool is_measuring_execution_time() const;
 	void set_measure_execution_time(bool measure_execution_time);
 
+	/**
+	 * Global switch of the execution time measurement of the asynchronous launches of every kernel, on top of the switch of each kernel. The UI turns
+	 * it on while its performance metrics panel is open: the two events recorded around every launch cost GPU time even when no one reads the times.
+	 *
+	 * Can be called from another thread than the one launching the kernels
+	 */
+	static bool is_measuring_execution_times_globally();
+	static void set_measure_execution_times_globally(bool measure_execution_times);
+
 private:
 	struct ModuleGlobal
 	{
@@ -214,6 +224,8 @@ private:
 	// Launching CUDA events can have non negligible overhead, so for some very fast kernels, it can be better to disable the execution time measurement to
 	// avoid that overhead.
 	bool m_measure_execution_time = true;
+	// See set_measure_execution_times_globally(). Written by the UI thread, read by the thread that launches the kernels
+	static std::atomic<bool> m_measure_execution_times_globally;
 
 	// Whether or not the macros used by this kernel have been modified recently.
 	// Only adding new macros / removing macros invalidate the macros.
