@@ -23,7 +23,7 @@ IlluminationAwareKDTree_LearningToClusterAccumulateNormalFaceObservations(Illumi
 	unsigned int sample_index = static_cast<unsigned int>(x);
 #endif
 
-	unsigned int sample_count = *kd_tree.learning_to_cluster.training_sample_count;
+	unsigned int sample_count = kd_tree.learning_to_cluster.get_stored_training_sample_count();
 	if (sample_index >= sample_count)
 		return;
 

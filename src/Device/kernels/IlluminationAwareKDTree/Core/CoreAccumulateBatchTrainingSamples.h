@@ -22,7 +22,7 @@ GLOBAL_KERNEL_SIGNATURE(void) IlluminationAwareKDTree_CoreAccumulateBatchTrainin
 	unsigned int sample_index = x;
 #endif
 
-	unsigned int sample_count = *kd_tree_device.core.training_sample_count;
+	unsigned int sample_count = kd_tree_device.core.get_stored_training_sample_count();
 	if (sample_index >= sample_count)
 		return;
 

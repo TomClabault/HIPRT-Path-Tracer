@@ -380,6 +380,17 @@ struct IlluminationAwareKDTreeCoreDevice
 		return sample_index;
 	}
 
+	/**
+	 * Number of training samples in the buffer. The counter also counts the appends that found the buffer full
+	 * (append_direct_illumination_training_sample()): it can exceed the capacity, the samples past it were never stored
+	 */
+	HIPRT_DEVICE unsigned int get_stored_training_sample_count() const
+	{
+		unsigned int appended_sample_count = *training_sample_count;
+
+		return hippt::min(appended_sample_count, training_sample_capacity);
+	}
+
 	HIPRT_DEVICE void atomic_add_training_statistic(float* address, float increment)
 	{
 #if defined(__KERNELCC__) && defined(__HIP_PLATFORM_AMD__)

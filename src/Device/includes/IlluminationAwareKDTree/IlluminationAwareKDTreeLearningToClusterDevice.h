@@ -146,6 +146,17 @@ struct IlluminationAwareKDTreeLearningToClusterDevice
 
 	HIPRT_DEVICE unsigned int append_learning_to_cluster_training_sample(const IlluminationAwareKDTreeLearningToClusterTrainingSample& sample);
 
+	/**
+	 * Number of training samples in the buffer. The counter also counts the appends that found the buffer full
+	 * (append_learning_to_cluster_training_sample()): it can exceed the capacity, the samples past it were never stored
+	 */
+	HIPRT_DEVICE unsigned int get_stored_training_sample_count() const
+	{
+		unsigned int appended_sample_count = *training_sample_count;
+
+		return hippt::min(appended_sample_count, training_sample_capacity);
+	}
+
 	HIPRT_DEVICE unsigned int get_light_cluster_offset(unsigned int lightcut_index, unsigned int slot) const
 	{
 		return lightcut_index * LearningToClusterMaximumLightCutSize + slot;

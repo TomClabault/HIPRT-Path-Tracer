@@ -28,7 +28,7 @@ IlluminationAwareKDTree_CoreReplayTrainingSamples(IlluminationAwareKDTreeDevice 
 	if (node_count_before_expansion == IlluminationAwareKDTreeNode::INVALID_NODE_INDEX || node_count_before_expansion >= node_count_after_expansion)
 		return;
 
-	unsigned int sample_count = *kd_tree_device.core.training_sample_count;
+	unsigned int sample_count = kd_tree_device.core.get_stored_training_sample_count();
 	if (sample_index >= sample_count)
 		return;
 
