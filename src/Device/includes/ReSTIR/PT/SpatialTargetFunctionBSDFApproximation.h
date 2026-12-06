@@ -43,7 +43,8 @@
  *	  the integrand of the center pixel is, so that the denominators of the weights are > 0. A positive value where the integrand is zero is harmless:
  *	  such a path contributes zero whatever its weight
  * The approximation at the pixels of the domain (ReSTIR_PT_evaluate_target_function_at_pixel() with 'atNeighborPixel') is therefore zero on the fallback,
- * without evaluating the BSDFs. Only the center pixel evaluates the fallback.
+ * without evaluating the BSDFs. Only the center pixel evaluates the fallback. It is also zero for a sample that took a perfectly smooth lobe, which these
+ * pixels cannot produce off its delta peak (ReSTIR_PT_target_function_bsdf_approximation_domain_pixel_delta_lobe())
  *
  * With ReSTIR_PT_UnionDomainCheapCenterFallback, the fallback of the center pixel is a stand-in built from the analytic lobes of the pair
  * (ReSTIR_PT_target_function_bsdf_approximation_center_fallback_stand_in()), always > 0: no BSDF is evaluated at all. The center pixel terms then keep
@@ -945,6 +946,27 @@ HIPRT_DEVICE HIPRT_FORCEINLINE bool ReSTIR_PT_target_function_bsdf_approximation
 	}
 
 	return false;
+}
+
+/**
+ * True when the sample took a perfectly smooth lobe that a pixel of the reuse domain only produces on its delta peak: a delta trigger label
+ * (RESTIR_PT_TARGET_FUNCTION_BSDF_APPROXIMATION_DELTA_TRIGGER_INFOS) at the visible point of a pixel whose analytic lobe is perfectly smooth, or at a
+ * reconnection vertex whose analytic lobe is perfectly smooth. Such a lobe is sampled exactly along its mirror direction, so a pixel of the domain cannot
+ * produce the sample off its peak, and on its peak the pair takes the fallback, which is zero there: the term of that pixel is zero.
+ *
+ * The canonical sample is then the only producer of its delta-peak paths and its MIS weight must be 1 on them. A positive term at the pixels of the domain
+ * (the analytic lobe off the peak) would keep a share c_c p_c / (c_c p_c + C / g x sum of p_j) of that contribution, which only holds when the own term
+ * p_c carries the delta value of the BSDF: the stand-in of the cheap center fallback does not
+ */
+HIPRT_DEVICE HIPRT_FORCEINLINE bool ReSTIR_PT_target_function_bsdf_approximation_domain_pixel_delta_lobe(const ReSTIRPTReservoirSample& sample,
+																										 unsigned int pixel_flags)
+{
+	if ((pixel_flags & RESTIR_PT_TARGET_FUNCTION_BSDF_APPROXIMATION_SMOOTH_LOBE_FLAG) != 0 &&
+		(sample.incident_light_info_at_visible_point & RESTIR_PT_TARGET_FUNCTION_BSDF_APPROXIMATION_DELTA_TRIGGER_INFOS) != 0)
+		return true;
+
+	return !sample.di_sample && (sample.target_function_bsdf_approximation_flags & RESTIR_PT_TARGET_FUNCTION_BSDF_APPROXIMATION_SMOOTH_LOBE_FLAG) != 0 &&
+		   (sample.incident_light_info_at_sample_point & RESTIR_PT_TARGET_FUNCTION_BSDF_APPROXIMATION_DELTA_TRIGGER_INFOS) != 0;
 }
 
 /**

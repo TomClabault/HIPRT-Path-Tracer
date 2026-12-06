@@ -203,6 +203,13 @@ HIPRT_HOST_DEVICE HIPRT_FORCEINLINE float ReSTIR_PT_evaluate_target_function_at_
 	Octahedral24BitNormalPadded32b surface_packed_shading_normal = render_data.g_buffer.shading_normals[surface_pixel_index];
 	float3_t surface_shading_normal								 = surface_packed_shading_normal.unpack();
 
+	if constexpr (atNeighborPixel)
+	{
+		// A smooth lobe sampled by the sample: a pixel of the reuse domain can only produce it on its delta peak, where its term is zero anyway
+		if (ReSTIR_PT_target_function_bsdf_approximation_domain_pixel_delta_lobe(sample, surface_packed_shading_normal.get_padding()))
+			return 0.0f;
+	}
+
 	float cosine_term = hippt::dot(incident_light_direction, surface_shading_normal);
 	if (cosine_term <= 0.0f && !bsdf_incident_light_info_transmission_lobe(sample.incident_light_info_at_visible_point))
 		return 0.0f;
