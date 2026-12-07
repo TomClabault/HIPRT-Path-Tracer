@@ -45,11 +45,16 @@
 
 #if ReSTIRPGEnable == KERNEL_OPTION_TRUE
 // The ReSTIR PG bounce sampling, restir_pg_sample_bounce(), only exists for the full material: every material family shades with it
-using ReSTIRPTWavefrontKernelMaterial = DeviceUnpackedPrincipledFullMaterial;
+template <unsigned int materialFamily>
+using ReSTIRPTWavefrontFamilyMaterial = DeviceUnpackedPrincipledFullMaterial;
 #else
-using ReSTIRPTWavefrontKernelMaterial =
-	EffectiveMaterialFor<static_cast<BSDFModel>(BSDFKernelModel), static_cast<KernelMaterialSpecialization>(KERNEL_MATERIAL_SPECIALIZATION)>::Type;
+// Material type that the vertices of the material family 'materialFamily' are shaded with
+template <unsigned int materialFamily>
+using ReSTIRPTWavefrontFamilyMaterial =
+	typename EffectiveMaterialFor<static_cast<BSDFModel>(BSDFKernelModel), static_cast<KernelMaterialSpecialization>(materialFamily)>::Type;
 #endif // #if ReSTIRPGEnable == KERNEL_OPTION_TRUE
+
+using ReSTIRPTWavefrontKernelMaterial = ReSTIRPTWavefrontFamilyMaterial<KERNEL_MATERIAL_SPECIALIZATION>;
 
 #if DirectLightNEEEstimator == LSS_LEARNING_TO_CLUSTER_MIS
 /**
@@ -829,9 +834,11 @@ HIPRT_DEVICE void ReSTIR_PT_wavefront_end_path_tree(HIPRTRenderData& render_data
  * Shades the vertex of the current bounce of the path of 'pixel_index' and queues the ray of its next bounce for the trace kernel.
  *
  * With 'initialize_primary_path', the vertex is the primary hit of the G-buffer and the path tree 'path_tree_index' of the pixel starts here.
- * Otherwise, the vertex is the hit found by the trace kernel for the ray that the previous vertex sampled
+ * Otherwise, the vertex is the hit found by the trace kernel for the ray that the previous vertex sampled.
+ *
+ * 'MaterialType' is the material type of the material family of the vertex (ReSTIRPTWavefrontFamilyMaterial)
  */
-template <bool initialize_primary_path>
+template <bool initialize_primary_path, typename MaterialType = ReSTIRPTWavefrontKernelMaterial>
 HIPRT_DEVICE void ReSTIR_PT_wavefront_shade_path(HIPRTRenderData& render_data,
 												 unsigned int bounce_count,
 												 unsigned int path_tree_index,
@@ -840,7 +847,7 @@ HIPRT_DEVICE void ReSTIR_PT_wavefront_shade_path(HIPRTRenderData& render_data,
 	WavefrontDataDevice& wavefront_data					  = render_data.wavefront_data;
 	ReSTIRPTWavefrontDataDevice& restir_pt_wavefront_data = render_data.restir_pt_wavefront_data;
 
-	RayPayloadT<ReSTIRPTWavefrontKernelMaterial> ray_payload(NoInitTag{});
+	RayPayloadT<MaterialType> ray_payload(NoInitTag{});
 	hiprtRay ray;
 	// At the primary hit, the texture coordinates of the hit are not read from the G-buffer and stay at their default value: the deferred MIS of
 	// bounce 1 reads the material of the primary hit from the G-buffer, it does not need them
