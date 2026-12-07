@@ -109,20 +109,17 @@ struct WavefrontCompleteFamilyPath
 	}
 };
 
+// The CPU renderer does not run the wavefront path tracer: the kernel only exists on the GPU
 #ifdef __KERNELCC__
 extern "C"
 {
 	HIPRT_DEVICE __constant__ unsigned char WAVEFRONT_COMPLETE_DEFERRED_RENDER_DATA[sizeof(HIPRTRenderData)];
 }
 GLOBAL_KERNEL_SIGNATURE(void) __launch_bounds__(64) WavefrontCompleteDeferredPaths(bool route_by_family)
-#else  // #ifdef __KERNELCC__
-GLOBAL_KERNEL_SIGNATURE(void) inline WavefrontCompleteDeferredPaths(HIPRTRenderData render_data, unsigned int queue_slot, bool route_by_family = false)
-#endif // #ifdef __KERNELCC__
 {
 	using KernelMaterial =
 		typename EffectiveMaterialFor<static_cast<BSDFModel>(BSDFKernelModel), static_cast<KernelMaterialSpecialization>(KERNEL_MATERIAL_SPECIALIZATION)>::Type;
 
-#ifdef __KERNELCC__
 	HIPRTRenderData& render_data = *reinterpret_cast<HIPRTRenderData*>(WAVEFRONT_COMPLETE_DEFERRED_RENDER_DATA);
 
 #if WAVEFRONT_DEFERRED_COMPLETION_ROUTED_BY_MATERIAL_FAMILY == KERNEL_OPTION_TRUE
@@ -140,42 +137,20 @@ GLOBAL_KERNEL_SIGNATURE(void) inline WavefrontCompleteDeferredPaths(HIPRTRenderD
 
 	unsigned int queue_slot	  = blockIdx.x * blockDim.x + threadIdx.x;
 	unsigned int queue_stride = gridDim.x * blockDim.x;
-#else  // #ifdef __KERNELCC__
-	unsigned int queue_stride = render_data.wavefront_data.path_capacity;
-#endif // #ifdef __KERNELCC__
 
-	unsigned int family_queue_base = 0;
-	unsigned int queue_count	   = hippt::atomic_fetch_add(render_data.wavefront_data.queue_counts[WAVEFRONT_COMPLETION_QUEUE_INDEX], 0u);
-
-	if (route_by_family)
-	{
-		if (render_data.wavefront_data.material_family_routing_enabled == 0)
-			return;
-
-		unsigned int material_family = KERNEL_MATERIAL_SPECIALIZATION;
-		queue_count					 = render_data.wavefront_data.material_family_counts[material_family];
-		family_queue_base			 = material_family * render_data.wavefront_data.path_capacity;
-	}
-
+	unsigned int queue_count = hippt::atomic_fetch_add(render_data.wavefront_data.queue_counts[WAVEFRONT_COMPLETION_QUEUE_INDEX], 0u);
 	if (queue_count > render_data.wavefront_data.path_capacity)
 		queue_count = render_data.wavefront_data.path_capacity;
 
 	for (; queue_slot < queue_count; queue_slot += queue_stride)
 	{
-		unsigned int path_index = route_by_family ? render_data.wavefront_data.material_family_indices[family_queue_base + queue_slot]
-												  : render_data.wavefront_data.path_queues[WAVEFRONT_COMPLETION_QUEUE_INDEX][queue_slot];
+		unsigned int path_index = render_data.wavefront_data.path_queues[WAVEFRONT_COMPLETION_QUEUE_INDEX][queue_slot];
 		if (path_index >= render_data.wavefront_data.path_capacity)
 			continue;
-
-		if (route_by_family)
-		{
-			unsigned int path_flags = render_data.wavefront_data.path_state_flags[path_index];
-			if (!(path_flags & WAVEFRONT_PATH_STATE_TERMINAL) && (path_flags & WAVEFRONT_PATH_STATE_INTERSECTION_FOUND))
-				continue;
-		}
 
 		wavefront_complete_terminated_path<KernelMaterial>(render_data, path_index);
 	}
 }
+#endif // #ifdef __KERNELCC__
 
 #endif // #ifndef KERNELS_WAVEFRONT_COMPLETE_DEFERRED_PATHS_H
