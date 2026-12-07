@@ -7,7 +7,26 @@
 #define KERNELS_RESTIR_PT_WAVEFRONT_INITIAL_CANDIDATES_SHADE_H
 
 #include "Device/includes/ReSTIR/PT/Wavefront/WavefrontInitialCandidates.h"
-#include "Device/includes/ReSTIR/PT/Wavefront/WavefrontShadeMaterialFamilies.h"
+#include "Device/includes/Wavefront/WavefrontMaterialFamilyChunks.h"
+
+/**
+ * Shades the vertex of the path 'path_index' of the queue of the material family 'materialFamily' in the path tree 'path_tree_index'
+ */
+template <unsigned int materialFamily>
+struct ReSTIRPTWavefrontShadeFamilyPath
+{
+	HIPRT_DEVICE HIPRT_FORCEINLINE static void process(HIPRTRenderData& render_data,
+													   unsigned int path_index,
+													   unsigned int bounce_count,
+													   unsigned int path_tree_index)
+	{
+		// The secondary vertices are only shaded for the paths that have not ended
+		if (render_data.wavefront_data.path_state_flags[path_index] & WAVEFRONT_PATH_STATE_TERMINAL)
+			return;
+
+		ReSTIR_PT_wavefront_shade_path<false, ReSTIRPTWavefrontFamilyMaterial<materialFamily>>(render_data, bounce_count, path_tree_index, path_index);
+	}
+};
 
 #ifdef __KERNELCC__
 // HIP does not support dynamic initialization of device pointers in constant memory, so keep the uploaded structure as raw bytes.
@@ -25,8 +44,10 @@ inline ReSTIR_PT_WavefrontInitialCandidatesShade(
 #ifdef __KERNELCC__
 	HIPRTRenderData& render_data = *reinterpret_cast<HIPRTRenderData*>(RESTIR_PT_WAVEFRONT_SHADE_RENDER_DATA);
 
-	// One chunk of the material family queues per block, every material family in this launch (WavefrontShadeMaterialFamilies.h)
-	ReSTIR_PT_wavefront_shade_material_families<false>(render_data, bounce_count, path_tree_index, blockIdx.x, threadIdx.x);
+	// The trace kernel has appended the paths to the queue of the material family of their hit.
+	//
+	// One chunk of the material family queues per block, every material family in this launch (WavefrontMaterialFamilyChunks.h)
+	wavefront_process_material_family_chunk<ReSTIRPTWavefrontShadeFamilyPath>(render_data, blockIdx.x, threadIdx.x, bounce_count, path_tree_index);
 #else  // #ifdef __KERNELCC__
 	// The CPU shades the queue of every material family, given by 'material_family', with the material of the KernelMaterialSpecializationAll
 	// family

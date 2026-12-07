@@ -7,7 +7,23 @@
 #define KERNELS_RESTIR_PT_WAVEFRONT_INITIAL_CANDIDATES_SHADE_PRIMARY_H
 
 #include "Device/includes/ReSTIR/PT/Wavefront/WavefrontInitialCandidates.h"
-#include "Device/includes/ReSTIR/PT/Wavefront/WavefrontShadeMaterialFamilies.h"
+#include "Device/includes/Wavefront/WavefrontMaterialFamilyChunks.h"
+
+/**
+ * Shades the primary hit of the pixel 'pixel_index' of the queue of the material family 'materialFamily': every primary hit of the queue starts
+ * the path tree 'path_tree_index' of its pixel
+ */
+template <unsigned int materialFamily>
+struct ReSTIRPTWavefrontShadePrimaryFamilyPath
+{
+	HIPRT_DEVICE HIPRT_FORCEINLINE static void process(HIPRTRenderData& render_data,
+													   unsigned int pixel_index,
+													   unsigned int bounce_count,
+													   unsigned int path_tree_index)
+	{
+		ReSTIR_PT_wavefront_shade_path<true, ReSTIRPTWavefrontFamilyMaterial<materialFamily>>(render_data, bounce_count, path_tree_index, pixel_index);
+	}
+};
 
 #ifdef __KERNELCC__
 // HIP does not support dynamic initialization of device pointers in constant memory, so keep the uploaded structure as raw bytes.
@@ -34,8 +50,8 @@ inline ReSTIR_PT_WavefrontInitialCandidatesShadePrimary(
 	// The camera rays pass has appended the active pixels to the queue of the material family of their primary hit. The path trees after the
 	// first one read a copy of these queues that the render pass restores before each of them.
 	//
-	// One chunk of the material family queues per block, every material family in this launch (WavefrontShadeMaterialFamilies.h)
-	ReSTIR_PT_wavefront_shade_material_families<true>(render_data, bounce_count, path_tree_index, blockIdx.x, threadIdx.x);
+	// One chunk of the material family queues per block, every material family in this launch (WavefrontMaterialFamilyChunks.h)
+	wavefront_process_material_family_chunk<ReSTIRPTWavefrontShadePrimaryFamilyPath>(render_data, blockIdx.x, threadIdx.x, bounce_count, path_tree_index);
 #else  // #ifdef __KERNELCC__
 	// The CPU shades the queue of every material family, given by 'material_family', with the material of the KernelMaterialSpecializationAll
 	// family

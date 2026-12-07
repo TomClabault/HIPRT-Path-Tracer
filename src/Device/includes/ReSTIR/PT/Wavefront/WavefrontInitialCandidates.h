@@ -37,7 +37,7 @@
  * the same order as if all its bounces ran in a single thread.
  *
  * The vertices are shaded with the material of their material family (ReSTIRPTWavefrontFamilyMaterial). Each shading kernel shades every material
- * family in one launch, one chunk of a family queue per block (WavefrontShadeMaterialFamilies.h)
+ * family in one launch, one chunk of a family queue per block (WavefrontMaterialFamilyChunks.h)
  */
 
 #if PathSamplingStrategyIsReSTIRPT && DirectLightNEEEstimator != LSS_LEARNING_TO_CLUSTER_MIS
