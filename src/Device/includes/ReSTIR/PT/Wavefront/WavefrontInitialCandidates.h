@@ -36,7 +36,8 @@
  * Every kernel restores the random number generator of the path from the wavefront data and stores it back: a path consumes its random numbers in
  * the same order as if all its bounces ran in a single thread.
  *
- * The vertices are shaded with the material of their material family, given by KERNEL_MATERIAL_SPECIALIZATION
+ * The vertices are shaded with the material of their material family (ReSTIRPTWavefrontFamilyMaterial). Each shading kernel shades every material
+ * family in one launch, one chunk of a family queue per block (WavefrontShadeMaterialFamilies.h)
  */
 
 #if PathSamplingStrategyIsReSTIRPT && DirectLightNEEEstimator != LSS_LEARNING_TO_CLUSTER_MIS

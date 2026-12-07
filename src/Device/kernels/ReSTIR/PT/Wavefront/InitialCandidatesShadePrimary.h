@@ -7,6 +7,7 @@
 #define KERNELS_RESTIR_PT_WAVEFRONT_INITIAL_CANDIDATES_SHADE_PRIMARY_H
 
 #include "Device/includes/ReSTIR/PT/Wavefront/WavefrontInitialCandidates.h"
+#include "Device/includes/ReSTIR/PT/Wavefront/WavefrontShadeMaterialFamilies.h"
 
 #ifdef __KERNELCC__
 // HIP does not support dynamic initialization of device pointers in constant memory, so keep the uploaded structure as raw bytes.
@@ -16,10 +17,9 @@ extern "C"
 }
 
 GLOBAL_KERNEL_SIGNATURE(void)
-#if KERNEL_MATERIAL_SPECIALIZATION != 0
-// Only keeping launch bounds for specialized shade primary and only removing it for the "All" material family Shade kernel
+// Blocks of at most 64 threads let the kernel use 216 VGPRs (7 waves per SIMD) instead of the 192 of a 1024-thread block: the shading of the primary
+// hits of all the material families spills fewer registers with them
 __launch_bounds__(64) __attribute__((amdgpu_waves_per_eu(7)))
-#endif // #if KERNEL_MATERIAL_SPECIALIZATION != 0
 ReSTIR_PT_WavefrontInitialCandidatesShadePrimary(unsigned int bounce_count, unsigned int path_tree_index)
 
 #else  // #ifdef __KERNELCC__
@@ -31,15 +31,15 @@ inline ReSTIR_PT_WavefrontInitialCandidatesShadePrimary(
 #ifdef __KERNELCC__
 	HIPRTRenderData& render_data = *reinterpret_cast<HIPRTRenderData*>(RESTIR_PT_WAVEFRONT_SHADE_PRIMARY_RENDER_DATA);
 
-	unsigned int queue_slot	  = blockIdx.x * blockDim.x + threadIdx.x;
-	unsigned int queue_stride = gridDim.x * blockDim.x;
-
-	unsigned int material_family = KERNEL_MATERIAL_SPECIALIZATION;
+	// The camera rays pass has appended the active pixels to the queue of the material family of their primary hit. The path trees after the
+	// first one read a copy of these queues that the render pass restores before each of them.
+	//
+	// One chunk of the material family queues per block, every material family in this launch (WavefrontShadeMaterialFamilies.h)
+	ReSTIR_PT_wavefront_shade_material_families<true>(render_data, bounce_count, path_tree_index, blockIdx.x, threadIdx.x);
 #else  // #ifdef __KERNELCC__
 	// The CPU only compiles the kernel of the KernelMaterialSpecializationAll family: it shades the queue of every material family, given by
 	// 'material_family'
 	unsigned int queue_stride = render_data.wavefront_data.path_capacity;
-#endif // #ifdef __KERNELCC__
 
 	// The camera rays pass has appended the active pixels to the queue of the material family of their primary hit. The path trees after the
 	// first one read a copy of these queues that the render pass restores before each of them
@@ -57,6 +57,7 @@ inline ReSTIR_PT_WavefrontInitialCandidatesShadePrimary(
 
 		ReSTIR_PT_wavefront_shade_path<true>(render_data, bounce_count, path_tree_index, pixel_index);
 	}
+#endif // #ifdef __KERNELCC__
 }
 
 #endif // #ifndef KERNELS_RESTIR_PT_WAVEFRONT_INITIAL_CANDIDATES_SHADE_PRIMARY_H

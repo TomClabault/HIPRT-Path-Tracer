@@ -7,6 +7,7 @@
 #define KERNELS_RESTIR_PT_WAVEFRONT_INITIAL_CANDIDATES_SHADE_H
 
 #include "Device/includes/ReSTIR/PT/Wavefront/WavefrontInitialCandidates.h"
+#include "Device/includes/ReSTIR/PT/Wavefront/WavefrontShadeMaterialFamilies.h"
 
 #ifdef __KERNELCC__
 // HIP does not support dynamic initialization of device pointers in constant memory, so keep the uploaded structure as raw bytes.
@@ -24,15 +25,12 @@ inline ReSTIR_PT_WavefrontInitialCandidatesShade(
 #ifdef __KERNELCC__
 	HIPRTRenderData& render_data = *reinterpret_cast<HIPRTRenderData*>(RESTIR_PT_WAVEFRONT_SHADE_RENDER_DATA);
 
-	unsigned int queue_slot	  = blockIdx.x * blockDim.x + threadIdx.x;
-	unsigned int queue_stride = gridDim.x * blockDim.x;
-
-	unsigned int material_family = KERNEL_MATERIAL_SPECIALIZATION;
+	// One chunk of the material family queues per block, every material family in this launch (WavefrontShadeMaterialFamilies.h)
+	ReSTIR_PT_wavefront_shade_material_families<false>(render_data, bounce_count, path_tree_index, blockIdx.x, threadIdx.x);
 #else  // #ifdef __KERNELCC__
 	// The CPU only compiles the kernel of the KernelMaterialSpecializationAll family: it shades the queue of every material family, given by
 	// 'material_family'
 	unsigned int queue_stride = render_data.wavefront_data.path_capacity;
-#endif // #ifdef __KERNELCC__
 
 	// The trace kernel has appended the paths to the queue of the material family of their hit
 	unsigned int family_queue_base = material_family * render_data.wavefront_data.path_capacity;
@@ -52,6 +50,7 @@ inline ReSTIR_PT_WavefrontInitialCandidatesShade(
 
 		ReSTIR_PT_wavefront_shade_path<false>(render_data, bounce_count, path_tree_index, path_index);
 	}
+#endif // #ifdef __KERNELCC__
 }
 
 #endif // #ifndef KERNELS_RESTIR_PT_WAVEFRONT_INITIAL_CANDIDATES_SHADE_H

@@ -279,8 +279,9 @@ bool WavefrontRenderPassCommon::prepare_material_family_render_data(const HIPRTR
 	if (!overlap_family_kernels)
 		family_block_count = wavefront_block_count;
 
+	prepare_main_stream_render_data(render_data);
+
 	HIPRTRenderData* host_pinned_render_data = m_render_data_host_pinned.get_host_pinned_pointer();
-	host_pinned_render_data[0]				 = render_data;
 
 	for (unsigned int family_index = 0; family_index < material_family_count; family_index++)
 	{
@@ -300,6 +301,11 @@ bool WavefrontRenderPassCommon::prepare_material_family_render_data(const HIPRTR
 	}
 
 	return overlap_family_kernels;
+}
+
+void WavefrontRenderPassCommon::prepare_main_stream_render_data(const HIPRTRenderData& render_data)
+{
+	m_render_data_host_pinned.get_host_pinned_pointer()[0] = render_data;
 }
 
 void WavefrontRenderPassCommon::upload_main_stream_render_data(GPUKernel& kernel, const char* global_name, oroStream_t stream)

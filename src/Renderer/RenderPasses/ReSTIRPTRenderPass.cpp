@@ -118,18 +118,15 @@ ReSTIRPTRenderPass::ReSTIRPTRenderPass(GPURenderer* renderer, std::shared_ptr<GP
 {
 	m_render_data_host_pinned.resize_host_pinned_mem(ReSTIRPTRenderPass::RENDER_DATA_UPLOAD_SLOT_COUNT);
 
-	for (unsigned int family_index = 0; family_index < KernelMaterialSpecializationCount; family_index++)
-	{
-		std::string shade_primary_kernel_id = get_material_family_kernel_id(RESTIR_PT_WAVEFRONT_SHADE_PRIMARY_KERNEL_ID, family_index);
-		m_kernels[shade_primary_kernel_id]	= std::make_shared<GPUKernel>(this->get_name() + "::" + shade_primary_kernel_id);
-		m_kernels[shade_primary_kernel_id]->set_kernel_file_path(DEVICE_KERNELS_DIRECTORY "/ReSTIR/PT/Wavefront/InitialCandidatesShadePrimary.h");
-		m_kernels[shade_primary_kernel_id]->set_kernel_function_name("ReSTIR_PT_WavefrontInitialCandidatesShadePrimary");
+	// The shading kernels shade every material family in one launch, with the material type of each family
+	m_kernels[RESTIR_PT_WAVEFRONT_SHADE_PRIMARY_KERNEL_ID] = std::make_shared<GPUKernel>(this->get_name() + "::" + RESTIR_PT_WAVEFRONT_SHADE_PRIMARY_KERNEL_ID);
+	m_kernels[RESTIR_PT_WAVEFRONT_SHADE_PRIMARY_KERNEL_ID]->set_kernel_file_path(DEVICE_KERNELS_DIRECTORY
+																				 "/ReSTIR/PT/Wavefront/InitialCandidatesShadePrimary.h");
+	m_kernels[RESTIR_PT_WAVEFRONT_SHADE_PRIMARY_KERNEL_ID]->set_kernel_function_name("ReSTIR_PT_WavefrontInitialCandidatesShadePrimary");
 
-		std::string shade_kernel_id = get_material_family_kernel_id(RESTIR_PT_WAVEFRONT_SHADE_KERNEL_ID, family_index);
-		m_kernels[shade_kernel_id]	= std::make_shared<GPUKernel>(this->get_name() + "::" + shade_kernel_id);
-		m_kernels[shade_kernel_id]->set_kernel_file_path(DEVICE_KERNELS_DIRECTORY "/ReSTIR/PT/Wavefront/InitialCandidatesShade.h");
-		m_kernels[shade_kernel_id]->set_kernel_function_name("ReSTIR_PT_WavefrontInitialCandidatesShade");
-	}
+	m_kernels[RESTIR_PT_WAVEFRONT_SHADE_KERNEL_ID] = std::make_shared<GPUKernel>(this->get_name() + "::" + RESTIR_PT_WAVEFRONT_SHADE_KERNEL_ID);
+	m_kernels[RESTIR_PT_WAVEFRONT_SHADE_KERNEL_ID]->set_kernel_file_path(DEVICE_KERNELS_DIRECTORY "/ReSTIR/PT/Wavefront/InitialCandidatesShade.h");
+	m_kernels[RESTIR_PT_WAVEFRONT_SHADE_KERNEL_ID]->set_kernel_function_name("ReSTIR_PT_WavefrontInitialCandidatesShade");
 
 	m_kernels[RESTIR_PT_WAVEFRONT_TRACE_KERNEL_ID] = std::make_shared<GPUKernel>(this->get_name() + "::" + RESTIR_PT_WAVEFRONT_TRACE_KERNEL_ID);
 	m_kernels[RESTIR_PT_WAVEFRONT_TRACE_KERNEL_ID]->set_kernel_file_path(DEVICE_KERNELS_DIRECTORY "/ReSTIR/PT/Wavefront/InitialCandidatesTrace.h");
@@ -144,7 +141,7 @@ ReSTIRPTRenderPass::ReSTIRPTRenderPass(GPURenderer* renderer, std::shared_ptr<GP
 	m_kernels[RESTIR_PT_WAVEFRONT_NEE_DEFERRED_MIS_CONTEXT_SIZE_KERNEL_ID]->set_kernel_file_path(DEVICE_KERNELS_DIRECTORY "/Utils/NEEDeferredMISContextSize.h");
 	m_kernels[RESTIR_PT_WAVEFRONT_NEE_DEFERRED_MIS_CONTEXT_SIZE_KERNEL_ID]->set_kernel_function_name("NEEDeferredMISContextSize");
 
-	for (const std::string& kernel_id : get_wavefront_kernel_ids(KernelMaterialSpecializationCount))
+	for (const std::string& kernel_id : get_wavefront_kernel_ids())
 	{
 		m_kernels[kernel_id]->synchronize_options_with(m_compiler_options, GPURenderer::KERNEL_OPTIONS_NOT_SYNCHRONIZED);
 		m_kernels[kernel_id]->get_kernel_options().set_macro_value_independently(GPUKernelCompilerOptions::KERNEL_MATERIAL_SPECIALIZATION_OPTION,
@@ -152,18 +149,12 @@ ReSTIRPTRenderPass::ReSTIRPTRenderPass(GPURenderer* renderer, std::shared_ptr<GP
 	}
 
 	// The shading kernels trace the shadow rays of their light candidates
-	for (unsigned int family_index = 0; family_index < KernelMaterialSpecializationCount; family_index++)
+	for (const std::string& kernel_id : { RESTIR_PT_WAVEFRONT_SHADE_PRIMARY_KERNEL_ID, RESTIR_PT_WAVEFRONT_SHADE_KERNEL_ID })
 	{
-		std::string shade_primary_kernel_id = get_material_family_kernel_id(RESTIR_PT_WAVEFRONT_SHADE_PRIMARY_KERNEL_ID, family_index);
-		std::string shade_kernel_id			= get_material_family_kernel_id(RESTIR_PT_WAVEFRONT_SHADE_KERNEL_ID, family_index);
-		for (const std::string& kernel_id : { shade_primary_kernel_id, shade_kernel_id })
-		{
-			GPUKernelCompilerOptions& kernel_options = m_kernels[kernel_id]->get_kernel_options();
+		GPUKernelCompilerOptions& kernel_options = m_kernels[kernel_id]->get_kernel_options();
 
-			kernel_options.set_macro_value_independently(GPUKernelCompilerOptions::KERNEL_MATERIAL_SPECIALIZATION_OPTION, family_index);
-			kernel_options.set_macro_value(GPUKernelCompilerOptions::USE_SHARED_STACK_BVH_TRAVERSAL, KERNEL_OPTION_TRUE);
-			kernel_options.set_macro_value(GPUKernelCompilerOptions::SHARED_STACK_BVH_TRAVERSAL_SIZE, 16);
-		}
+		kernel_options.set_macro_value(GPUKernelCompilerOptions::USE_SHARED_STACK_BVH_TRAVERSAL, KERNEL_OPTION_TRUE);
+		kernel_options.set_macro_value(GPUKernelCompilerOptions::SHARED_STACK_BVH_TRAVERSAL_SIZE, 16);
 	}
 
 	m_kernels[RESTIR_PT_WAVEFRONT_TRACE_KERNEL_ID]->get_kernel_options().set_macro_value(GPUKernelCompilerOptions::USE_SHARED_STACK_BVH_TRAVERSAL,
@@ -391,38 +382,12 @@ ReSTIRPTRenderPass::ReSTIRPTRenderPass(GPURenderer* renderer, std::shared_ptr<GP
 	m_kernels[ReSTIRPTRenderPass::RESTIR_PT_NEIGHBOR_BUDGET_SWITCH_MEASURE_KERNEL_ID]->synchronize_options_with(m_compiler_options);
 }
 
-std::string ReSTIRPTRenderPass::get_material_family_kernel_id(const std::string& kernel_id, unsigned int family_index)
-{
-	switch (family_index)
-	{
-	case KernelMaterialSpecializationDiffuse:
-
-		return kernel_id + " Diffuse";
-	case KernelMaterialSpecializationGlass:
-
-		return kernel_id + " Glass";
-	case KernelMaterialSpecializationSingleMetallic:
-
-		return kernel_id + " Single Metallic";
-	case KernelMaterialSpecializationSpecularDiffuse:
-
-		return kernel_id + " Specular Diffuse";
-	default:
-
-		return kernel_id;
-	}
-}
-
-std::vector<std::string> ReSTIRPTRenderPass::get_wavefront_kernel_ids(unsigned int material_family_count)
+std::vector<std::string> ReSTIRPTRenderPass::get_wavefront_kernel_ids()
 {
 	std::vector<std::string> kernel_ids;
 
-	for (unsigned int family_index = 0; family_index < material_family_count; family_index++)
-	{
-		kernel_ids.push_back(get_material_family_kernel_id(RESTIR_PT_WAVEFRONT_SHADE_PRIMARY_KERNEL_ID, family_index));
-		kernel_ids.push_back(get_material_family_kernel_id(RESTIR_PT_WAVEFRONT_SHADE_KERNEL_ID, family_index));
-	}
-
+	kernel_ids.push_back(RESTIR_PT_WAVEFRONT_SHADE_PRIMARY_KERNEL_ID);
+	kernel_ids.push_back(RESTIR_PT_WAVEFRONT_SHADE_KERNEL_ID);
 	kernel_ids.push_back(RESTIR_PT_WAVEFRONT_TRACE_KERNEL_ID);
 	kernel_ids.push_back(RESTIR_PT_WAVEFRONT_COMPLETE_KERNEL_ID);
 	kernel_ids.push_back(RESTIR_PT_WAVEFRONT_NEE_DEFERRED_MIS_CONTEXT_SIZE_KERNEL_ID);
@@ -537,8 +502,7 @@ bool ReSTIRPTRenderPass::pre_render_compilation_check(std::shared_ptr<HIPRTOroch
 		}
 	}
 
-	unsigned int material_family_count = WavefrontRenderPassCommon::get_material_family_count(*m_compiler_options);
-	for (const std::string& kernel_id : get_wavefront_kernel_ids(material_family_count))
+	for (const std::string& kernel_id : get_wavefront_kernel_ids())
 	{
 		if (m_kernels[kernel_id]->has_been_compiled())
 			continue;
@@ -843,27 +807,20 @@ void ReSTIRPTRenderPass::launch_initial_candidates_pass(HIPRTRenderData& render_
 	unsigned int wavefront_block_count = WavefrontRenderPassCommon::get_wavefront_block_count(path_capacity);
 	unsigned int material_family_count = WavefrontRenderPassCommon::get_material_family_count(*m_compiler_options);
 
-	unsigned int family_block_count;
-	bool overlap_family_kernels =
-		m_wavefront_common.prepare_material_family_render_data(render_data, material_family_count, wavefront_block_count, family_block_count);
+	// The shading kernels shade one chunk of KernelWorkgroupThreadCount slots of the material family queues per block: one chunk per
+	// KernelWorkgroupThreadCount paths, plus one partial chunk per material family after the first. The global stack buffer holds the stacks of
+	// these blocks (GPURenderer::recreate_global_bvh_stack_buffer())
+	unsigned int shade_block_count = (path_capacity + KernelWorkgroupThreadCount - 1) / KernelWorkgroupThreadCount + material_family_count - 1;
 
+	// Every kernel of the initial candidates runs on the main stream
+	m_wavefront_common.prepare_main_stream_render_data(render_data);
+
+	m_wavefront_common.upload_main_stream_render_data(*m_kernels[RESTIR_PT_WAVEFRONT_SHADE_PRIMARY_KERNEL_ID], "RESTIR_PT_WAVEFRONT_SHADE_PRIMARY_RENDER_DATA",
+													  main_stream);
+	m_wavefront_common.upload_main_stream_render_data(*m_kernels[RESTIR_PT_WAVEFRONT_SHADE_KERNEL_ID], "RESTIR_PT_WAVEFRONT_SHADE_RENDER_DATA", main_stream);
 	m_wavefront_common.upload_main_stream_render_data(*m_kernels[RESTIR_PT_WAVEFRONT_TRACE_KERNEL_ID], "RESTIR_PT_WAVEFRONT_TRACE_RENDER_DATA", main_stream);
 	m_wavefront_common.upload_main_stream_render_data(*m_kernels[RESTIR_PT_WAVEFRONT_COMPLETE_KERNEL_ID], "RESTIR_PT_WAVEFRONT_COMPLETE_RENDER_DATA",
 													  main_stream);
-
-	for (unsigned int family_index = 0; family_index < material_family_count; family_index++)
-	{
-		m_wavefront_common.upload_material_family_render_data(
-			*m_kernels[get_material_family_kernel_id(RESTIR_PT_WAVEFRONT_SHADE_PRIMARY_KERNEL_ID, family_index)],
-			"RESTIR_PT_WAVEFRONT_SHADE_PRIMARY_RENDER_DATA", family_index, main_stream);
-		m_wavefront_common.upload_material_family_render_data(*m_kernels[get_material_family_kernel_id(RESTIR_PT_WAVEFRONT_SHADE_KERNEL_ID, family_index)],
-															  "RESTIR_PT_WAVEFRONT_SHADE_RENDER_DATA", family_index, main_stream);
-	}
-
-	bool read_back_material_family_counts = m_wavefront_common.update_material_family_count_readback(overlap_family_kernels);
-
-	WavefrontRenderPassCommon::MaterialFamilyKernels shade_primary_kernels = get_material_family_kernels(RESTIR_PT_WAVEFRONT_SHADE_PRIMARY_KERNEL_ID);
-	WavefrontRenderPassCommon::MaterialFamilyKernels shade_kernels		   = get_material_family_kernels(RESTIR_PT_WAVEFRONT_SHADE_KERNEL_ID);
 
 	if (m_path_tree_count > 1)
 		copy_primary_material_family_queues_async(true, main_stream);
@@ -880,28 +837,10 @@ void ReSTIRPTRenderPass::launch_initial_candidates_pass(HIPRTRenderData& render_
 
 			void* shade_launch_args[] = { &bounce_count, &path_tree_index };
 
-			if (bounce_index == 0)
-			{
-				// The camera rays pass has appended the primary hits to the material family queues
-				m_wavefront_common.launch_material_family_kernels_async(
-					shade_primary_kernels, WavefrontRenderPassCommon::MaterialFamilyCountReadbackSlot::PRIMARY_HITS, shade_launch_args, material_family_count,
-					family_block_count, overlap_family_kernels, main_stream);
-
-				if (read_back_material_family_counts && path_tree_index == 0)
-					m_wavefront_common.read_back_material_family_counts_async(WavefrontRenderPassCommon::MaterialFamilyCountReadbackSlot::PRIMARY_HITS,
-																			  main_stream);
-			}
-			else
-			{
-				m_wavefront_common.launch_material_family_kernels_async(
-					shade_kernels, WavefrontRenderPassCommon::MaterialFamilyCountReadbackSlot::SECONDARY_HITS, shade_launch_args, material_family_count,
-					family_block_count, overlap_family_kernels, main_stream);
-
-				// The first secondary bounce is representative of the following ones
-				if (read_back_material_family_counts && path_tree_index == 0 && bounce_index == 1)
-					m_wavefront_common.read_back_material_family_counts_async(WavefrontRenderPassCommon::MaterialFamilyCountReadbackSlot::SECONDARY_HITS,
-																			  main_stream);
-			}
+			// At bounce 0, the camera rays pass has appended the primary hits to the material family queues
+			const std::string& shade_kernel_id = bounce_index == 0 ? RESTIR_PT_WAVEFRONT_SHADE_PRIMARY_KERNEL_ID : RESTIR_PT_WAVEFRONT_SHADE_KERNEL_ID;
+			m_kernels[shade_kernel_id]->launch_asynchronous_3D_block_count(shade_block_count, 1, 1, KernelWorkgroupThreadCount, 1, 1, shade_launch_args,
+																		   main_stream);
 
 			// The trace kernel appends the new hits to the material family queues, which the shading kernels of this bounce have already consumed
 			m_wavefront_common.reset_material_family_counts_async(main_stream);
@@ -1457,15 +1396,7 @@ std::map<std::string, std::shared_ptr<GPUKernel>> ReSTIRPTRenderPass::get_all_ke
 
 		return {};
 
-	// The kernels of the material families that the BSDF model does not have are not compiled
 	std::map<std::string, std::shared_ptr<GPUKernel>> active_kernels = m_kernels;
-
-	for (const std::string& kernel_id : get_wavefront_kernel_ids(KernelMaterialSpecializationCount))
-		active_kernels.erase(kernel_id);
-
-	unsigned int material_family_count = WavefrontRenderPassCommon::get_material_family_count(*m_compiler_options);
-	for (const std::string& kernel_id : get_wavefront_kernel_ids(material_family_count))
-		active_kernels[kernel_id] = m_kernels.at(kernel_id);
 
 	// The kernels of the glossy replay shift are only compiled with the shift
 	if (m_compiler_options->get_macro_value(GPUKernelCompilerOptions::RESTIR_PT_GLOSSY_REPLAY_SHIFT) != KERNEL_OPTION_TRUE)
@@ -1480,23 +1411,13 @@ bool ReSTIRPTRenderPass::is_render_pass_used(const GPUKernelCompilerOptions& com
 	return path_sampling_strategy_is_restir_pt(compiler_options.get_macro_value(GPUKernelCompilerOptions::PATH_SAMPLING_STRATEGY));
 }
 
-WavefrontRenderPassCommon::MaterialFamilyKernels ReSTIRPTRenderPass::get_material_family_kernels(const std::string& kernel_id) const
-{
-	WavefrontRenderPassCommon::MaterialFamilyKernels family_kernels;
-	for (unsigned int family_index = 0; family_index < KernelMaterialSpecializationCount; family_index++)
-		family_kernels[family_index] = m_kernels.at(get_material_family_kernel_id(kernel_id, family_index));
-
-	return family_kernels;
-}
-
 bool ReSTIRPTRenderPass::wavefront_kernels_ready() const
 {
 	if (m_wavefront_common.get_nee_deferred_mis_context_byte_size() == 0)
 
 		return false;
 
-	unsigned int material_family_count = WavefrontRenderPassCommon::get_material_family_count(*m_compiler_options);
-	for (const std::string& kernel_id : get_wavefront_kernel_ids(material_family_count))
+	for (const std::string& kernel_id : get_wavefront_kernel_ids())
 		if (!m_kernels.at(kernel_id)->has_been_compiled())
 
 			return false;

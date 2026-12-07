@@ -111,8 +111,12 @@ public:
 											 unsigned int wavefront_block_count,
 											 unsigned int& family_block_count);
 	/**
-	 * Uploads the render data of the main stream kernels prepared by prepare_material_family_render_data() to the
-	 * '__constant__' 'global_name' of 'kernel'
+	 * Prepares the render data of the main stream kernels, without the render data of the material families
+	 */
+	void prepare_main_stream_render_data(const HIPRTRenderData& render_data);
+	/**
+	 * Uploads the render data of the main stream kernels prepared by prepare_material_family_render_data() or
+	 * prepare_main_stream_render_data() to the '__constant__' 'global_name' of 'kernel'
 	 */
 	void upload_main_stream_render_data(GPUKernel& kernel, const char* global_name, oroStream_t stream);
 	/**
