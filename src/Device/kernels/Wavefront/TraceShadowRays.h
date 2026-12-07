@@ -120,6 +120,7 @@ HIPRT_DEVICE void wavefront_trace_shadow_queue(HIPRTRenderData& render_data, uns
 	}
 }
 
+// The CPU renderer does not run the wavefront path tracer: the kernel only exists on the GPU
 #ifdef __KERNELCC__
 extern "C"
 {
@@ -134,15 +135,6 @@ GLOBAL_KERNEL_SIGNATURE(void) __launch_bounds__(64) WavefrontTraceShadowRays()
 
 	wavefront_trace_shadow_queue(render_data, queue_slot, queue_stride);
 }
-#else
-GLOBAL_KERNEL_SIGNATURE(void) inline WavefrontTraceShadowRays(HIPRTRenderData render_data, unsigned int queue_slot)
-{
-	unsigned int work_count = *render_data.wavefront_data.shadow_work_count;
-	if (work_count > render_data.wavefront_data.shadow_work_capacity)
-		work_count = render_data.wavefront_data.shadow_work_capacity;
-
-	wavefront_trace_shadow_queue(render_data, queue_slot, work_count);
-}
-#endif
+#endif // #ifdef __KERNELCC__
 
 #endif // #ifndef KERNELS_WAVEFRONT_TRACE_SHADOW_RAYS_H

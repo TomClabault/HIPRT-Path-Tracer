@@ -31,23 +31,18 @@ HIPRT_DEVICE static void wavefront_classify_secondary_material_family(HIPRTRende
 		wavefront_enqueue_material_family(render_data, static_cast<unsigned int>(KernelMaterialSpecializationAll), path_index);
 }
 
+// The CPU renderer does not run the wavefront path tracer: the kernel only exists on the GPU
 #ifdef __KERNELCC__
 extern "C"
 {
 	HIPRT_DEVICE __constant__ unsigned char WAVEFRONT_CLASSIFY_SECONDARY_MATERIAL_FAMILIES_RENDER_DATA[sizeof(HIPRTRenderData)];
 }
 GLOBAL_KERNEL_SIGNATURE(void) __launch_bounds__(64) ClassifySecondaryMaterialFamilies()
-#else  // #ifdef __KERNELCC__
-GLOBAL_KERNEL_SIGNATURE(void) inline ClassifySecondaryMaterialFamilies(HIPRTRenderData render_data, unsigned int queue_slot)
-#endif // #ifdef __KERNELCC__
 {
-#ifdef __KERNELCC__
 	HIPRTRenderData& render_data = *reinterpret_cast<HIPRTRenderData*>(WAVEFRONT_CLASSIFY_SECONDARY_MATERIAL_FAMILIES_RENDER_DATA);
 	unsigned int queue_slot		 = blockIdx.x * blockDim.x + threadIdx.x;
 	unsigned int queue_stride	 = gridDim.x * blockDim.x;
-#else  // #ifdef __KERNELCC__
-	unsigned int queue_stride = render_data.wavefront_data.path_capacity;
-#endif // #ifdef __KERNELCC__
+
 	if (render_data.wavefront_data.material_family_routing_enabled == 0)
 		return;
 
@@ -58,5 +53,6 @@ GLOBAL_KERNEL_SIGNATURE(void) inline ClassifySecondaryMaterialFamilies(HIPRTRend
 	for (; queue_slot < input_count; queue_slot += queue_stride)
 		wavefront_classify_secondary_material_family(render_data, queue_slot, input_count);
 }
+#endif // #ifdef __KERNELCC__
 
 #endif // #ifndef KERNELS_WAVEFRONT_CLASSIFY_SECONDARY_MATERIAL_FAMILIES_H

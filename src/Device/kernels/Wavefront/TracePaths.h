@@ -8,6 +8,7 @@
 
 #include "Device/includes/Wavefront/WavefrontCommon.h"
 
+// The CPU renderer does not run the wavefront path tracer: the kernel only exists on the GPU
 #ifdef __KERNELCC__
 // HIP does not support dynamic initialization of device pointers in constant memory, so keep the uploaded structure as raw bytes.
 extern "C"
@@ -16,15 +17,10 @@ extern "C"
 }
 GLOBAL_KERNEL_SIGNATURE(void)
 __launch_bounds__(64) WavefrontTracePaths()
-#else  // #ifdef __KERNELCC__
-GLOBAL_KERNEL_SIGNATURE(void)
-inline WavefrontTracePaths(HIPRTRenderData render_data, unsigned int queue_slot)
-#endif // #ifdef __KERNELCC__
 {
-#ifdef __KERNELCC__
 	HIPRTRenderData& render_data = *reinterpret_cast<HIPRTRenderData*>(WAVEFRONT_TRACE_RENDER_DATA);
 	unsigned int queue_slot		 = blockIdx.x * blockDim.x + threadIdx.x;
-#endif // #ifdef __KERNELCC__
+
 	unsigned int input_count = hippt::atomic_fetch_add(render_data.wavefront_data.queue_counts[1], 0u);
 	if (input_count > render_data.wavefront_data.path_capacity)
 		input_count = render_data.wavefront_data.path_capacity;
@@ -59,5 +55,6 @@ inline WavefrontTracePaths(HIPRTRenderData render_data, unsigned int queue_slot)
 		wavefront_enqueue_path(render_data, output_queue_index, pixel_index);
 	}
 }
+#endif // #ifdef __KERNELCC__
 
 #endif // #ifndef KERNELS_WAVEFRONT_TRACE_PATHS_H
