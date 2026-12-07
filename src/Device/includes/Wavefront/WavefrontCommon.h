@@ -19,6 +19,11 @@
 #include "Device/includes/Wavefront/WavefrontMaterialFamilyRouting.h"
 #include "HostDeviceCommon/Xorshift.h"
 
+// Material type that the vertices of the material family 'materialFamily' are shaded with
+template <unsigned int materialFamily>
+using WavefrontFamilyMaterial =
+	typename EffectiveMaterialFor<static_cast<BSDFModel>(BSDFKernelModel), static_cast<KernelMaterialSpecialization>(materialFamily)>::Type;
+
 HIPRT_DEVICE void wavefront_store_resolved_material_user_controls(HIPRTRenderData& render_data,
 																  unsigned int path_index,
 																  const ResolvedMaterialUserControlsCache& resolved_user_controls)

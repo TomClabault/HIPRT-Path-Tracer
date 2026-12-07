@@ -145,12 +145,12 @@ HIPRT_DEVICE HIPRT_INLINE bool wavefront_load_and_shade_hit(HIPRTRenderData& ren
 	return valid_indirect_bounce;
 }
 
-template <bool initialize_primary_path>
+/**
+ * 'MaterialType' is the material type of the material family of the vertex (WavefrontFamilyMaterial)
+ */
+template <bool initialize_primary_path, typename MaterialType = WavefrontFamilyMaterial<KERNEL_MATERIAL_SPECIALIZATION>>
 HIPRT_DEVICE void wavefront_shade_path(HIPRTRenderData& render_data, unsigned int bounce_count, unsigned int pixel_index)
 {
-	using KernelMaterial =
-		typename EffectiveMaterialFor<static_cast<BSDFModel>(BSDFKernelModel), static_cast<KernelMaterialSpecialization>(KERNEL_MATERIAL_SPECIALIZATION)>::Type;
-
 	RayPayloadCommon ray_payload = wavefront_make_ray_payload<initialize_primary_path>();
 	hiprtRay ray;
 	HitInfo closest_hit_info;
@@ -279,7 +279,7 @@ HIPRT_DEVICE void wavefront_shade_path(HIPRTRenderData& render_data, unsigned in
 																			   // so that we know what the BSDF sampled
 	bool valid_indirect_bounce;
 
-	valid_indirect_bounce = wavefront_load_and_shade_hit<initialize_primary_path, KernelMaterial>(
+	valid_indirect_bounce = wavefront_load_and_shade_hit<initialize_primary_path, MaterialType>(
 		render_data, ray_payload, pixel_index, closest_hit_info, ray, x, y, resolved_user_controls, nee_deferred_MIS_context,
 		surface_transport_metadata.dispersion_scale, pixel_index, shadow_sink, random_number_generator, sampled_light_info);
 
