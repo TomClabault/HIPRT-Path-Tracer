@@ -18,7 +18,8 @@ const std::vector<std::string> GPUKernel::COMMON_ADDITIONAL_KERNEL_INCLUDE_DIRS 
 																					OROCHI_INCLUDES_DIRECTORY, "./" };
 
 // Off until the UI opens its performance metrics panel
-std::atomic<bool> GPUKernel::m_measure_execution_times_globally = false;
+std::atomic<bool> GPUKernel::m_measure_execution_times_globally	  = false;
+std::shared_ptr<GPUKernel> GPUKernel::m_module_global_copy_kernel = nullptr;
 
 GPUKernel::GPUKernel() = default;
 
@@ -131,8 +132,63 @@ void GPUKernel::upload_to_module_global(const char* global_name, const void* dat
 
 	// HIPRTC removes trailing bytes from raw constant globals when no instruction reads them. The prefix is still layout-compatible because the kernel
 	// reads it with the shared HIPRTRenderData definition. Copy only the declared module storage rather than rejecting this valid optimization.
+	if (launch_module_global_copy(module_global_iterator->second, data, stream))
+		return;
+
+	// Without the copy kernel, a host to device copy: the HIP runtime runs it on the copy engine
 	OROCHI_CHECK_ERROR(oroMemcpyAsync(reinterpret_cast<void*>(module_global_iterator->second.device_pointer), data, module_global_iterator->second.size,
 									  oroMemcpyHostToDevice, stream));
+}
+
+void GPUKernel::compile_module_global_copy_kernel(std::shared_ptr<HIPRTOrochiCtx> hiprt_ctx)
+{
+	std::shared_ptr<GPUKernel> copy_kernel = std::make_shared<GPUKernel>(DEVICE_KERNELS_DIRECTORY "/Utils/CopyToModuleGlobal.h", "CopyToModuleGlobal");
+
+	copy_kernel->set_kernel_name("CopyToModuleGlobal");
+	// Launched before almost every kernel of a frame: timing events around these launches would double the commands of the stream
+	copy_kernel->set_measure_execution_time(false);
+	copy_kernel->compile(hiprt_ctx, {}, true, true);
+
+	if (!copy_kernel->has_been_compiled())
+		g_imgui_logger.add_line(ImGuiLoggerSeverity::IMGUI_LOGGER_ERROR,
+								"Could not compile the module global copy kernel: render data uploads use host to device copies, which stall the GPU.");
+
+	m_module_global_copy_kernel = copy_kernel;
+}
+
+bool GPUKernel::launch_module_global_copy(const ModuleGlobal& module_global, const void* host_pinned_data, oroStream_t stream)
+{
+	if (m_module_global_copy_kernel == nullptr || !m_module_global_copy_kernel->has_been_compiled())
+		return false;
+
+	// The copy kernel reads the host data through the device address of its pinned allocation: other host memory has no device address
+	void* source_pointer = nullptr;
+	if (oroHostGetDevicePointer(&source_pointer, const_cast<void*>(host_pinned_data), 0) != oroSuccess)
+	{
+		g_imgui_logger.add_line(ImGuiLoggerSeverity::IMGUI_LOGGER_WARNING,
+								"Upload to a module global from host memory that is not pinned: falling back to a host to device copy.");
+
+		return false;
+	}
+
+	// The copy kernel copies 4-byte words
+	void* destination_pointer = reinterpret_cast<void*>(module_global.device_pointer);
+	if (reinterpret_cast<size_t>(source_pointer) % 4 != 0 || reinterpret_cast<size_t>(destination_pointer) % 4 != 0)
+	{
+		g_imgui_logger.add_line(ImGuiLoggerSeverity::IMGUI_LOGGER_WARNING,
+								"Upload to a module global from or to an address that is not 4-byte aligned: falling back to a host to device copy.");
+
+		return false;
+	}
+
+	unsigned int byte_count = static_cast<unsigned int>(module_global.size);
+	// One thread per whole 4-byte word, plus the thread that copies the bytes after the last whole word
+	unsigned int thread_count = byte_count / 4 + 1;
+
+	void* launch_args[] = { &source_pointer, &destination_pointer, &byte_count };
+	m_module_global_copy_kernel->launch_asynchronous(256, 1, thread_count, 1, launch_args, stream);
+
+	return true;
 }
 
 int GPUKernel::get_kernel_attribute(oroFunction compiled_kernel, oroFunction_attribute attribute)

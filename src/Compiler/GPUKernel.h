@@ -37,7 +37,24 @@ public:
 	void set_kernel_function_name(const std::string& kernel_function_name);
 
 	void compile(std::shared_ptr<HIPRTOrochiCtx> hiprt_ctx, std::vector<hiprtFuncNameSet> func_name_sets = {}, bool use_cache = true, bool silent = true);
+
+	/**
+	 * Writes 'data' into the module global 'global_name' of this kernel, ordered on 'stream' after the work already launched on it.
+	 *
+	 * 'data' should be pinned host memory (the host pinned pointer of an OrochiBuffer): the copy kernel compiled by compile_module_global_copy_kernel()
+	 * then writes it on the compute queue. Other host memory falls back to a host to device copy on the copy engine, which makes the host wait for the
+	 * GPU twice per upload.
+	 *
+	 * The copy reads 'data' when it runs on the GPU, not during this call: 'data' must stay unmodified until the work launched on 'stream' up to this
+	 * call has completed
+	 */
 	void upload_to_module_global(const char* global_name, const void* data, size_t data_size, oroStream_t stream);
+
+	/**
+	 * Compiles the kernel that upload_to_module_global() launches to write the uploaded data into module globals on the compute queue. Uploads made
+	 * before this call, or after a failed compilation, use a host to device copy
+	 */
+	static void compile_module_global_copy_kernel(std::shared_ptr<HIPRTOrochiCtx> hiprt_ctx);
 
 	/**
 	 * @param res_x The total number of elements to launch on the X axis. Should not be pre-divided by tile_size_x or anything
@@ -205,6 +222,12 @@ private:
 	void record_execution_start(oroStream_t stream);
 	void record_execution_stop(oroStream_t stream);
 
+	/**
+	 * Launches m_module_global_copy_kernel on 'stream' to copy 'host_pinned_data' into 'module_global'. Returns false without launching anything if
+	 * the copy kernel is not compiled, if 'host_pinned_data' is not pinned host memory or if one of the two addresses is not 4-byte aligned
+	 */
+	static bool launch_module_global_copy(const ModuleGlobal& module_global, const void* host_pinned_data, oroStream_t stream);
+
 	// Custom name for the kernel
 	std::string m_name = "";
 	// Kernel file path
@@ -226,6 +249,8 @@ private:
 	bool m_measure_execution_time = true;
 	// See set_measure_execution_times_globally(). Written by the UI thread, read by the thread that launches the kernels
 	static std::atomic<bool> m_measure_execution_times_globally;
+	// Writes the data of upload_to_module_global() into the module globals on the compute queue, see compile_module_global_copy_kernel()
+	static std::shared_ptr<GPUKernel> m_module_global_copy_kernel;
 
 	// Whether or not the macros used by this kernel have been modified recently.
 	// Only adding new macros / removing macros invalidate the macros.

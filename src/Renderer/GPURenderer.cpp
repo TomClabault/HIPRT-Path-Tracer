@@ -54,6 +54,9 @@ GPURenderer::GPURenderer(RenderWindow* render_window, std::shared_ptr<HIPRTOroch
 	// Adding hardware acceleration by default if supported
 	global_compiler_options->set_macro_value("__USE_HWI__", device_supports_hardware_acceleration() == HardwareAccelerationSupport::SUPPORTED);
 
+	// The render data uploads of the render passes launch this kernel: compiled before the render passes
+	GPUKernel::compile_module_global_copy_kernel(m_hiprt_orochi_ctx);
+
 	setup_brdfs_data();
 	setup_filter_functions();
 	m_render_thread.setup_render_graphs();
