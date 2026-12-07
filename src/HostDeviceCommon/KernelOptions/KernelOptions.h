@@ -66,10 +66,6 @@ enum KernelMaterialSpecialization : unsigned int
 	KernelMaterialSpecializationCount			= 5
 };
 
-#ifndef KERNEL_MATERIAL_SPECIALIZATION
-#define KERNEL_MATERIAL_SPECIALIZATION 0
-#endif
-
 #define NESTED_DIELECTRICS_STACK_SIZE 4
 
 #define ESS_NO_SAMPLING	  0

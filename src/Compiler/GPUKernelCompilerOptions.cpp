@@ -26,7 +26,6 @@ const std::string GPUKernelCompilerOptions::SHARED_STACK_BVH_TRAVERSAL_SIZE = "S
 const std::string GPUKernelCompilerOptions::SHARED_STACK_BVH_TRAVERSAL_BLOCK_SIZE = "KernelWorkgroupThreadCount";
 
 const std::string GPUKernelCompilerOptions::BSDF_KERNEL_MODEL = "BSDFKernelModel";
-const std::string GPUKernelCompilerOptions::KERNEL_MATERIAL_SPECIALIZATION_OPTION = "KERNEL_MATERIAL_SPECIALIZATION";
 const std::string GPUKernelCompilerOptions::PRINCIPLED_BSDF_DIFFUSE_LOBE = "PrincipledBSDFDiffuseLobe";
 const std::string GPUKernelCompilerOptions::PRINCIPLED_BSDF_ANISOTROPIC_GGX_SAMPLE_FUNCTION = "PrincipledBSDFAnisotropicGGXSampleFunction";
 const std::string GPUKernelCompilerOptions::PRINCIPLED_BSDF_METALLIC_SAMPLE_COSINE_WEIGHTED = "PrincipledBSDFMetallicSampleCosineWeighted";
@@ -121,7 +120,6 @@ const std::unordered_set<std::string> GPUKernelCompilerOptions::ALL_MACROS_NAMES
 	GPUKernelCompilerOptions::SHARED_STACK_BVH_TRAVERSAL_BLOCK_SIZE,
 
 	GPUKernelCompilerOptions::BSDF_KERNEL_MODEL,
-	GPUKernelCompilerOptions::KERNEL_MATERIAL_SPECIALIZATION_OPTION,
 	GPUKernelCompilerOptions::PRINCIPLED_BSDF_DIFFUSE_LOBE,
 	GPUKernelCompilerOptions::PRINCIPLED_BSDF_ANISOTROPIC_GGX_SAMPLE_FUNCTION,
 	GPUKernelCompilerOptions::PRINCIPLED_BSDF_METALLIC_SAMPLE_COSINE_WEIGHTED,
@@ -220,8 +218,6 @@ GPUKernelCompilerOptions::GPUKernelCompilerOptions()
 	m_options_macro_map[GPUKernelCompilerOptions::SHARED_STACK_BVH_TRAVERSAL_BLOCK_SIZE] = std::make_shared<int>(KernelWorkgroupThreadCount);
 
 	m_options_macro_map[GPUKernelCompilerOptions::BSDF_KERNEL_MODEL] = std::make_shared<int>(BSDFKernelModel);
-	m_options_macro_map[GPUKernelCompilerOptions::KERNEL_MATERIAL_SPECIALIZATION_OPTION] =
-		std::make_shared<int>(KernelMaterialSpecializationAll);
 	m_options_macro_map[GPUKernelCompilerOptions::PRINCIPLED_BSDF_DIFFUSE_LOBE] = std::make_shared<int>(PrincipledBSDFDiffuseLobe);
 	m_options_macro_map[GPUKernelCompilerOptions::PRINCIPLED_BSDF_ANISOTROPIC_GGX_SAMPLE_FUNCTION] = std::make_shared<int>(PrincipledBSDFAnisotropicGGXSampleFunction);
 	m_options_macro_map[GPUKernelCompilerOptions::PRINCIPLED_BSDF_METALLIC_SAMPLE_COSINE_WEIGHTED] = std::make_shared<int>(PrincipledBSDFMetallicSampleCosineWeighted);
@@ -390,16 +386,6 @@ void GPUKernelCompilerOptions::set_macro_value(const std::string& name, int valu
 			// Creating it otherwise
 			m_custom_macro_map[name] = std::make_shared<int>(value);
 	}
-}
-
-void GPUKernelCompilerOptions::set_macro_value_independently(const std::string& name, int value)
-{
-	std::shared_ptr<int> independent_value = std::make_shared<int>(value);
-
-	if (ALL_MACROS_NAMES.find(name) != ALL_MACROS_NAMES.end())
-		m_options_macro_map[name] = independent_value;
-	else
-		m_custom_macro_map[name] = independent_value;
 }
 
 void GPUKernelCompilerOptions::set_string_macro_value(const std::string& name, const std::string& value, bool with_quotes)

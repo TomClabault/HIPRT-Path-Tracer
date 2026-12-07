@@ -28,8 +28,8 @@ inline ReSTIR_PT_WavefrontInitialCandidatesShade(
 	// One chunk of the material family queues per block, every material family in this launch (WavefrontShadeMaterialFamilies.h)
 	ReSTIR_PT_wavefront_shade_material_families<false>(render_data, bounce_count, path_tree_index, blockIdx.x, threadIdx.x);
 #else  // #ifdef __KERNELCC__
-	// The CPU only compiles the kernel of the KernelMaterialSpecializationAll family: it shades the queue of every material family, given by
-	// 'material_family'
+	// The CPU shades the queue of every material family, given by 'material_family', with the material of the KernelMaterialSpecializationAll
+	// family
 	unsigned int queue_stride = render_data.wavefront_data.path_capacity;
 
 	// The trace kernel has appended the paths to the queue of the material family of their hit
@@ -48,7 +48,8 @@ inline ReSTIR_PT_WavefrontInitialCandidatesShade(
 		if (render_data.wavefront_data.path_state_flags[path_index] & WAVEFRONT_PATH_STATE_TERMINAL)
 			continue;
 
-		ReSTIR_PT_wavefront_shade_path<false>(render_data, bounce_count, path_tree_index, path_index);
+		ReSTIR_PT_wavefront_shade_path<false, ReSTIRPTWavefrontFamilyMaterial<KernelMaterialSpecializationAll>>(render_data, bounce_count, path_tree_index,
+																												path_index);
 	}
 #endif // #ifdef __KERNELCC__
 }

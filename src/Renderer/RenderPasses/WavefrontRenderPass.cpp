@@ -57,11 +57,7 @@ WavefrontRenderPass::WavefrontRenderPass(GPURenderer* renderer, std::shared_ptr<
 	m_kernels[COMPLETE_DEFERRED_PATHS_KERNEL]->set_kernel_function_name("WavefrontCompleteDeferredPaths");
 
 	for (std::pair<const std::string, std::shared_ptr<GPUKernel>>& name_to_kernel : m_kernels)
-	{
 		name_to_kernel.second->synchronize_options_with(m_compiler_options, GPURenderer::KERNEL_OPTIONS_NOT_SYNCHRONIZED);
-		name_to_kernel.second->get_kernel_options().set_macro_value_independently(GPUKernelCompilerOptions::KERNEL_MATERIAL_SPECIALIZATION_OPTION,
-																				  KernelMaterialSpecializationAll);
-	}
 
 	// The shading kernels shade every material family in one launch, with the material type of each family, and trace the shadow rays of
 	// their light samples

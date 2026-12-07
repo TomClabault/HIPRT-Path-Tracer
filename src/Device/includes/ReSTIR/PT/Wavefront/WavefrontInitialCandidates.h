@@ -55,8 +55,6 @@ using ReSTIRPTWavefrontFamilyMaterial =
 	typename EffectiveMaterialFor<static_cast<BSDFModel>(BSDFKernelModel), static_cast<KernelMaterialSpecialization>(materialFamily)>::Type;
 #endif // #if ReSTIRPGEnable == KERNEL_OPTION_TRUE
 
-using ReSTIRPTWavefrontKernelMaterial = ReSTIRPTWavefrontFamilyMaterial<KERNEL_MATERIAL_SPECIALIZATION>;
-
 #if DirectLightNEEEstimator == LSS_LEARNING_TO_CLUSTER_MIS
 /**
  * Light candidate of learning to cluster when the selected cluster of the lightcut is the envmap: samples a direction from the envmap distribution,
@@ -513,7 +511,7 @@ HIPRT_DEVICE ColorRGB32F ReSTIR_PT_wavefront_compute_next_indirect_bounce(HIPRTR
 	path_tracing_sample_bsdf_next_indirect_bounce(render_data, ray_payload, ray_payload.material, closest_hit_info, view_direction, bsdf_color,
 												  bounce_direction, bsdf_pdf, random_number_generator, incident_light_info);
 #else
-	// The kernel material is the full material with ReSTIR PG, see ReSTIRPTWavefrontKernelMaterial
+	// The material of every family is the full material with ReSTIR PG, see ReSTIRPTWavefrontFamilyMaterial
 	restir_pg_sample_bounce(render_data, ray_payload, closest_hit_info, view_direction, bsdf_color, bounce_direction, bsdf_pdf, random_number_generator,
 							incident_light_info);
 #endif // #if ReSTIRPGEnable == KERNEL_OPTION_FALSE
@@ -839,7 +837,7 @@ HIPRT_DEVICE void ReSTIR_PT_wavefront_end_path_tree(HIPRTRenderData& render_data
  *
  * 'MaterialType' is the material type of the material family of the vertex (ReSTIRPTWavefrontFamilyMaterial)
  */
-template <bool initialize_primary_path, typename MaterialType = ReSTIRPTWavefrontKernelMaterial>
+template <bool initialize_primary_path, typename MaterialType>
 HIPRT_DEVICE void ReSTIR_PT_wavefront_shade_path(HIPRTRenderData& render_data,
 												 unsigned int bounce_count,
 												 unsigned int path_tree_index,

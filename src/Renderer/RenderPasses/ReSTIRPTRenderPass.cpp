@@ -142,11 +142,7 @@ ReSTIRPTRenderPass::ReSTIRPTRenderPass(GPURenderer* renderer, std::shared_ptr<GP
 	m_kernels[RESTIR_PT_WAVEFRONT_NEE_DEFERRED_MIS_CONTEXT_SIZE_KERNEL_ID]->set_kernel_function_name("NEEDeferredMISContextSize");
 
 	for (const std::string& kernel_id : get_wavefront_kernel_ids())
-	{
 		m_kernels[kernel_id]->synchronize_options_with(m_compiler_options, GPURenderer::KERNEL_OPTIONS_NOT_SYNCHRONIZED);
-		m_kernels[kernel_id]->get_kernel_options().set_macro_value_independently(GPUKernelCompilerOptions::KERNEL_MATERIAL_SPECIALIZATION_OPTION,
-																				 KernelMaterialSpecializationAll);
-	}
 
 	// The shading kernels trace the shadow rays of their light candidates
 	for (const std::string& kernel_id : { RESTIR_PT_WAVEFRONT_SHADE_PRIMARY_KERNEL_ID, RESTIR_PT_WAVEFRONT_SHADE_KERNEL_ID })

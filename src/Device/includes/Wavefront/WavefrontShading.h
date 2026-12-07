@@ -148,7 +148,7 @@ HIPRT_DEVICE HIPRT_INLINE bool wavefront_load_and_shade_hit(HIPRTRenderData& ren
 /**
  * 'MaterialType' is the material type of the material family of the vertex (WavefrontFamilyMaterial)
  */
-template <bool initialize_primary_path, typename MaterialType = WavefrontFamilyMaterial<KERNEL_MATERIAL_SPECIALIZATION>>
+template <bool initialize_primary_path, typename MaterialType>
 HIPRT_DEVICE void wavefront_shade_path(HIPRTRenderData& render_data, unsigned int bounce_count, unsigned int pixel_index)
 {
 	RayPayloadCommon ray_payload = wavefront_make_ray_payload<initialize_primary_path>();

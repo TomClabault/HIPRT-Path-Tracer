@@ -117,8 +117,9 @@ extern "C"
 }
 GLOBAL_KERNEL_SIGNATURE(void) __launch_bounds__(64) WavefrontCompleteDeferredPaths(bool route_by_family)
 {
-	using KernelMaterial =
-		typename EffectiveMaterialFor<static_cast<BSDFModel>(BSDFKernelModel), static_cast<KernelMaterialSpecialization>(KERNEL_MATERIAL_SPECIALIZATION)>::Type;
+	// The completion queue holds the paths of every material family: their previous vertex is evaluated with the material of the
+	// KernelMaterialSpecializationAll family
+	using KernelMaterial = WavefrontFamilyMaterial<KernelMaterialSpecializationAll>;
 
 	HIPRTRenderData& render_data = *reinterpret_cast<HIPRTRenderData*>(WAVEFRONT_COMPLETE_DEFERRED_RENDER_DATA);
 
