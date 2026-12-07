@@ -396,9 +396,10 @@ void GPURenderer::recreate_global_bvh_stack_buffer()
 	int nbBlocksX = std::ceil(m_render_resolution.x / (float)KernelBlockWidthHeight) * KernelBlockWidthHeight;
 	int nbBlocksY = std::ceil(m_render_resolution.y / (float)KernelBlockWidthHeight) * KernelBlockWidthHeight;
 
-	// HIPRT gives every thread the stack of its global thread index. The ReSTIR PT initial candidates shading kernels launch one block of
-	// KernelWorkgroupThreadCount threads per chunk of KernelWorkgroupThreadCount slots of a material family queue: every material family after
-	// the first can add a partial chunk, and the threads of its block need stacks past those of the pixels
+	// HIPRT gives every thread the stack of its global thread index. The wavefront kernels that process the material family queues (shading of the
+	// wavefront path tracer and of the ReSTIR PT initial candidates) launch one block of KernelWorkgroupThreadCount threads per chunk of
+	// KernelWorkgroupThreadCount slots of a material family queue: every material family after the first can add a partial chunk, and the threads
+	// of its block need stacks past those of the pixels
 	int material_family_chunk_stack_count = (KernelMaterialSpecializationCount - 1) * KernelWorkgroupThreadCount;
 
 	// Resizing the global stack buffer for BVH traversal

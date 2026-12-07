@@ -13,25 +13,13 @@
 
 const std::string WavefrontRenderPass::WAVEFRONT_RENDER_PASS_NAME						 = "Wavefront Render Pass";
 const std::string WavefrontRenderPass::SHADE_PRIMARY_PATHS_KERNEL						 = "Wavefront - Shade Primary Paths";
-const std::string WavefrontRenderPass::SHADE_PRIMARY_PATHS_DIFFUSE_KERNEL				 = "Wavefront - Shade Primary Diffuse Paths";
-const std::string WavefrontRenderPass::SHADE_PRIMARY_PATHS_GLASS_KERNEL					 = "Wavefront - Shade Primary Glass Paths";
-const std::string WavefrontRenderPass::SHADE_PRIMARY_PATHS_SINGLE_METALLIC_KERNEL		 = "Wavefront - Shade Primary Single Metallic Paths";
-const std::string WavefrontRenderPass::SHADE_PRIMARY_PATHS_SPECULAR_DIFFUSE_KERNEL		 = "Wavefront - Shade Primary Specular Diffuse Paths";
 const std::string WavefrontRenderPass::SHADE_PATHS_KERNEL								 = "Wavefront - Shade Paths";
-const std::string WavefrontRenderPass::SHADE_PATHS_DIFFUSE_KERNEL						 = "Wavefront - Shade Diffuse Paths";
-const std::string WavefrontRenderPass::SHADE_PATHS_GLASS_KERNEL							 = "Wavefront - Shade Glass Paths";
-const std::string WavefrontRenderPass::SHADE_PATHS_SINGLE_METALLIC_KERNEL				 = "Wavefront - Shade Single Metallic Paths";
-const std::string WavefrontRenderPass::SHADE_PATHS_SPECULAR_DIFFUSE_KERNEL				 = "Wavefront - Shade Specular Diffuse Paths";
 const std::string WavefrontRenderPass::TRACE_PATHS_KERNEL								 = "Wavefront - Trace Paths";
 const std::string WavefrontRenderPass::TRACE_SHADOW_RAYS_KERNEL							 = "Wavefront - Trace Shadow Rays";
 const std::string WavefrontRenderPass::NEE_DEFERRED_MIS_CONTEXT_SIZE_KERNEL				 = "Wavefront - NEE Deferred MIS Context Size";
 const std::string WavefrontRenderPass::MATERIAL_FAMILY_ROUTING_CLASSIFY_SECONDARY_KERNEL = "Wavefront - Classify Secondary Material Families";
 
-const std::string WavefrontRenderPass::COMPLETE_DEFERRED_PATHS_KERNEL				   = "Wavefront - Complete Terminated Paths";
-const std::string WavefrontRenderPass::COMPLETE_DEFERRED_PATHS_DIFFUSE_KERNEL		   = "Wavefront - Complete Terminated Diffuse Paths";
-const std::string WavefrontRenderPass::COMPLETE_DEFERRED_PATHS_GLASS_KERNEL			   = "Wavefront - Complete Terminated Glass Paths";
-const std::string WavefrontRenderPass::COMPLETE_DEFERRED_PATHS_SINGLE_METALLIC_KERNEL  = "Wavefront - Complete Terminated Single Metallic Paths";
-const std::string WavefrontRenderPass::COMPLETE_DEFERRED_PATHS_SPECULAR_DIFFUSE_KERNEL = "Wavefront - Complete Terminated Specular Diffuse Paths";
+const std::string WavefrontRenderPass::COMPLETE_DEFERRED_PATHS_KERNEL = "Wavefront - Complete Terminated Paths";
 
 WavefrontRenderPass::WavefrontRenderPass(GPURenderer* renderer, std::shared_ptr<GPUKernelCompilerOptions> options)
 	: RenderPass(WAVEFRONT_RENDER_PASS_NAME, renderer, options)
@@ -40,41 +28,9 @@ WavefrontRenderPass::WavefrontRenderPass(GPURenderer* renderer, std::shared_ptr<
 	m_kernels[SHADE_PRIMARY_PATHS_KERNEL]->set_kernel_file_path(DEVICE_KERNELS_DIRECTORY "/Wavefront/ShadePrimaryPaths.h");
 	m_kernels[SHADE_PRIMARY_PATHS_KERNEL]->set_kernel_function_name("WavefrontShadePrimaryPaths");
 
-	m_kernels[SHADE_PRIMARY_PATHS_DIFFUSE_KERNEL] = std::make_shared<GPUKernel>(this->get_name() + "::" + SHADE_PRIMARY_PATHS_DIFFUSE_KERNEL);
-	m_kernels[SHADE_PRIMARY_PATHS_DIFFUSE_KERNEL]->set_kernel_file_path(DEVICE_KERNELS_DIRECTORY "/Wavefront/ShadePrimaryPaths.h");
-	m_kernels[SHADE_PRIMARY_PATHS_DIFFUSE_KERNEL]->set_kernel_function_name("WavefrontShadePrimaryPaths");
-
-	m_kernels[SHADE_PRIMARY_PATHS_GLASS_KERNEL] = std::make_shared<GPUKernel>(this->get_name() + "::" + SHADE_PRIMARY_PATHS_GLASS_KERNEL);
-	m_kernels[SHADE_PRIMARY_PATHS_GLASS_KERNEL]->set_kernel_file_path(DEVICE_KERNELS_DIRECTORY "/Wavefront/ShadePrimaryPaths.h");
-	m_kernels[SHADE_PRIMARY_PATHS_GLASS_KERNEL]->set_kernel_function_name("WavefrontShadePrimaryPaths");
-
-	m_kernels[SHADE_PRIMARY_PATHS_SINGLE_METALLIC_KERNEL] = std::make_shared<GPUKernel>(this->get_name() + "::" + SHADE_PRIMARY_PATHS_SINGLE_METALLIC_KERNEL);
-	m_kernels[SHADE_PRIMARY_PATHS_SINGLE_METALLIC_KERNEL]->set_kernel_file_path(DEVICE_KERNELS_DIRECTORY "/Wavefront/ShadePrimaryPaths.h");
-	m_kernels[SHADE_PRIMARY_PATHS_SINGLE_METALLIC_KERNEL]->set_kernel_function_name("WavefrontShadePrimaryPaths");
-
-	m_kernels[SHADE_PRIMARY_PATHS_SPECULAR_DIFFUSE_KERNEL] = std::make_shared<GPUKernel>(this->get_name() + "::" + SHADE_PRIMARY_PATHS_SPECULAR_DIFFUSE_KERNEL);
-	m_kernels[SHADE_PRIMARY_PATHS_SPECULAR_DIFFUSE_KERNEL]->set_kernel_file_path(DEVICE_KERNELS_DIRECTORY "/Wavefront/ShadePrimaryPaths.h");
-	m_kernels[SHADE_PRIMARY_PATHS_SPECULAR_DIFFUSE_KERNEL]->set_kernel_function_name("WavefrontShadePrimaryPaths");
-
 	m_kernels[SHADE_PATHS_KERNEL] = std::make_shared<GPUKernel>(this->get_name() + "::" + SHADE_PATHS_KERNEL);
 	m_kernels[SHADE_PATHS_KERNEL]->set_kernel_file_path(DEVICE_KERNELS_DIRECTORY "/Wavefront/ShadePaths.h");
 	m_kernels[SHADE_PATHS_KERNEL]->set_kernel_function_name("WavefrontShadePaths");
-
-	m_kernels[SHADE_PATHS_DIFFUSE_KERNEL] = std::make_shared<GPUKernel>(this->get_name() + "::" + SHADE_PATHS_DIFFUSE_KERNEL);
-	m_kernels[SHADE_PATHS_DIFFUSE_KERNEL]->set_kernel_file_path(DEVICE_KERNELS_DIRECTORY "/Wavefront/ShadePaths.h");
-	m_kernels[SHADE_PATHS_DIFFUSE_KERNEL]->set_kernel_function_name("WavefrontShadePaths");
-
-	m_kernels[SHADE_PATHS_GLASS_KERNEL] = std::make_shared<GPUKernel>(this->get_name() + "::" + SHADE_PATHS_GLASS_KERNEL);
-	m_kernels[SHADE_PATHS_GLASS_KERNEL]->set_kernel_file_path(DEVICE_KERNELS_DIRECTORY "/Wavefront/ShadePaths.h");
-	m_kernels[SHADE_PATHS_GLASS_KERNEL]->set_kernel_function_name("WavefrontShadePaths");
-
-	m_kernels[SHADE_PATHS_SINGLE_METALLIC_KERNEL] = std::make_shared<GPUKernel>(this->get_name() + "::" + SHADE_PATHS_SINGLE_METALLIC_KERNEL);
-	m_kernels[SHADE_PATHS_SINGLE_METALLIC_KERNEL]->set_kernel_file_path(DEVICE_KERNELS_DIRECTORY "/Wavefront/ShadePaths.h");
-	m_kernels[SHADE_PATHS_SINGLE_METALLIC_KERNEL]->set_kernel_function_name("WavefrontShadePaths");
-
-	m_kernels[SHADE_PATHS_SPECULAR_DIFFUSE_KERNEL] = std::make_shared<GPUKernel>(this->get_name() + "::" + SHADE_PATHS_SPECULAR_DIFFUSE_KERNEL);
-	m_kernels[SHADE_PATHS_SPECULAR_DIFFUSE_KERNEL]->set_kernel_file_path(DEVICE_KERNELS_DIRECTORY "/Wavefront/ShadePaths.h");
-	m_kernels[SHADE_PATHS_SPECULAR_DIFFUSE_KERNEL]->set_kernel_function_name("WavefrontShadePaths");
 
 	m_kernels[TRACE_PATHS_KERNEL] = std::make_shared<GPUKernel>(this->get_name() + "::" + TRACE_PATHS_KERNEL);
 	m_kernels[TRACE_PATHS_KERNEL]->set_kernel_file_path(DEVICE_KERNELS_DIRECTORY "/Wavefront/TracePaths.h");
@@ -100,79 +56,19 @@ WavefrontRenderPass::WavefrontRenderPass(GPURenderer* renderer, std::shared_ptr<
 	m_kernels[COMPLETE_DEFERRED_PATHS_KERNEL]->set_kernel_file_path(DEVICE_KERNELS_DIRECTORY "/Wavefront/CompleteDeferredPaths.h");
 	m_kernels[COMPLETE_DEFERRED_PATHS_KERNEL]->set_kernel_function_name("WavefrontCompleteDeferredPaths");
 
-	m_kernels[COMPLETE_DEFERRED_PATHS_DIFFUSE_KERNEL] = std::make_shared<GPUKernel>(this->get_name() + "::" + COMPLETE_DEFERRED_PATHS_DIFFUSE_KERNEL);
-	m_kernels[COMPLETE_DEFERRED_PATHS_DIFFUSE_KERNEL]->set_kernel_file_path(DEVICE_KERNELS_DIRECTORY "/Wavefront/CompleteDeferredPaths.h");
-	m_kernels[COMPLETE_DEFERRED_PATHS_DIFFUSE_KERNEL]->set_kernel_function_name("WavefrontCompleteDeferredPaths");
-
-	m_kernels[COMPLETE_DEFERRED_PATHS_GLASS_KERNEL] = std::make_shared<GPUKernel>(this->get_name() + "::" + COMPLETE_DEFERRED_PATHS_GLASS_KERNEL);
-	m_kernels[COMPLETE_DEFERRED_PATHS_GLASS_KERNEL]->set_kernel_file_path(DEVICE_KERNELS_DIRECTORY "/Wavefront/CompleteDeferredPaths.h");
-	m_kernels[COMPLETE_DEFERRED_PATHS_GLASS_KERNEL]->set_kernel_function_name("WavefrontCompleteDeferredPaths");
-
-	m_kernels[COMPLETE_DEFERRED_PATHS_SINGLE_METALLIC_KERNEL] =
-		std::make_shared<GPUKernel>(this->get_name() + "::" + COMPLETE_DEFERRED_PATHS_SINGLE_METALLIC_KERNEL);
-	m_kernels[COMPLETE_DEFERRED_PATHS_SINGLE_METALLIC_KERNEL]->set_kernel_file_path(DEVICE_KERNELS_DIRECTORY "/Wavefront/CompleteDeferredPaths.h");
-	m_kernels[COMPLETE_DEFERRED_PATHS_SINGLE_METALLIC_KERNEL]->set_kernel_function_name("WavefrontCompleteDeferredPaths");
-
-	m_kernels[COMPLETE_DEFERRED_PATHS_SPECULAR_DIFFUSE_KERNEL] =
-		std::make_shared<GPUKernel>(this->get_name() + "::" + COMPLETE_DEFERRED_PATHS_SPECULAR_DIFFUSE_KERNEL);
-	m_kernels[COMPLETE_DEFERRED_PATHS_SPECULAR_DIFFUSE_KERNEL]->set_kernel_file_path(DEVICE_KERNELS_DIRECTORY "/Wavefront/CompleteDeferredPaths.h");
-	m_kernels[COMPLETE_DEFERRED_PATHS_SPECULAR_DIFFUSE_KERNEL]->set_kernel_function_name("WavefrontCompleteDeferredPaths");
-
 	for (std::pair<const std::string, std::shared_ptr<GPUKernel>>& name_to_kernel : m_kernels)
 	{
 		name_to_kernel.second->synchronize_options_with(m_compiler_options, GPURenderer::KERNEL_OPTIONS_NOT_SYNCHRONIZED);
 		name_to_kernel.second->get_kernel_options().set_macro_value_independently(GPUKernelCompilerOptions::KERNEL_MATERIAL_SPECIALIZATION_OPTION,
 																				  KernelMaterialSpecializationAll);
 	}
-	m_kernels[SHADE_PRIMARY_PATHS_DIFFUSE_KERNEL]->get_kernel_options().set_macro_value_independently(
-		GPUKernelCompilerOptions::KERNEL_MATERIAL_SPECIALIZATION_OPTION, KernelMaterialSpecializationDiffuse);
-	m_kernels[SHADE_PRIMARY_PATHS_GLASS_KERNEL]->get_kernel_options().set_macro_value_independently(
-		GPUKernelCompilerOptions::KERNEL_MATERIAL_SPECIALIZATION_OPTION, KernelMaterialSpecializationGlass);
-	m_kernels[SHADE_PRIMARY_PATHS_SINGLE_METALLIC_KERNEL]->get_kernel_options().set_macro_value_independently(
-		GPUKernelCompilerOptions::KERNEL_MATERIAL_SPECIALIZATION_OPTION, KernelMaterialSpecializationSingleMetallic);
-	m_kernels[SHADE_PRIMARY_PATHS_SPECULAR_DIFFUSE_KERNEL]->get_kernel_options().set_macro_value_independently(
-		GPUKernelCompilerOptions::KERNEL_MATERIAL_SPECIALIZATION_OPTION, KernelMaterialSpecializationSpecularDiffuse);
-	m_kernels[SHADE_PATHS_DIFFUSE_KERNEL]->get_kernel_options().set_macro_value_independently(GPUKernelCompilerOptions::KERNEL_MATERIAL_SPECIALIZATION_OPTION,
-																							  KernelMaterialSpecializationDiffuse);
-	m_kernels[SHADE_PATHS_GLASS_KERNEL]->get_kernel_options().set_macro_value_independently(GPUKernelCompilerOptions::KERNEL_MATERIAL_SPECIALIZATION_OPTION,
-																							KernelMaterialSpecializationGlass);
-	m_kernels[SHADE_PATHS_SINGLE_METALLIC_KERNEL]->get_kernel_options().set_macro_value_independently(
-		GPUKernelCompilerOptions::KERNEL_MATERIAL_SPECIALIZATION_OPTION, KernelMaterialSpecializationSingleMetallic);
-	m_kernels[SHADE_PATHS_SPECULAR_DIFFUSE_KERNEL]->get_kernel_options().set_macro_value_independently(
-		GPUKernelCompilerOptions::KERNEL_MATERIAL_SPECIALIZATION_OPTION, KernelMaterialSpecializationSpecularDiffuse);
 
-	m_kernels[COMPLETE_DEFERRED_PATHS_DIFFUSE_KERNEL]->get_kernel_options().set_macro_value_independently(
-		GPUKernelCompilerOptions::KERNEL_MATERIAL_SPECIALIZATION_OPTION, KernelMaterialSpecializationDiffuse);
-	m_kernels[COMPLETE_DEFERRED_PATHS_GLASS_KERNEL]->get_kernel_options().set_macro_value_independently(
-		GPUKernelCompilerOptions::KERNEL_MATERIAL_SPECIALIZATION_OPTION, KernelMaterialSpecializationGlass);
-	m_kernels[COMPLETE_DEFERRED_PATHS_SINGLE_METALLIC_KERNEL]->get_kernel_options().set_macro_value_independently(
-		GPUKernelCompilerOptions::KERNEL_MATERIAL_SPECIALIZATION_OPTION, KernelMaterialSpecializationSingleMetallic);
-	m_kernels[COMPLETE_DEFERRED_PATHS_SPECULAR_DIFFUSE_KERNEL]->get_kernel_options().set_macro_value_independently(
-		GPUKernelCompilerOptions::KERNEL_MATERIAL_SPECIALIZATION_OPTION, KernelMaterialSpecializationSpecularDiffuse);
-
+	// The shading kernels shade every material family in one launch, with the material type of each family, and trace the shadow rays of
+	// their light samples
 	m_kernels[SHADE_PRIMARY_PATHS_KERNEL]->get_kernel_options().set_macro_value(GPUKernelCompilerOptions::USE_SHARED_STACK_BVH_TRAVERSAL, KERNEL_OPTION_TRUE);
 	m_kernels[SHADE_PRIMARY_PATHS_KERNEL]->get_kernel_options().set_macro_value(GPUKernelCompilerOptions::SHARED_STACK_BVH_TRAVERSAL_SIZE, 16);
-	m_kernels[SHADE_PRIMARY_PATHS_DIFFUSE_KERNEL]->get_kernel_options().set_macro_value(GPUKernelCompilerOptions::USE_SHARED_STACK_BVH_TRAVERSAL,
-																						KERNEL_OPTION_TRUE);
-	m_kernels[SHADE_PRIMARY_PATHS_DIFFUSE_KERNEL]->get_kernel_options().set_macro_value(GPUKernelCompilerOptions::SHARED_STACK_BVH_TRAVERSAL_SIZE, 16);
-	m_kernels[SHADE_PRIMARY_PATHS_GLASS_KERNEL]->get_kernel_options().set_macro_value(GPUKernelCompilerOptions::USE_SHARED_STACK_BVH_TRAVERSAL,
-																					  KERNEL_OPTION_TRUE);
-	m_kernels[SHADE_PRIMARY_PATHS_GLASS_KERNEL]->get_kernel_options().set_macro_value(GPUKernelCompilerOptions::SHARED_STACK_BVH_TRAVERSAL_SIZE, 16);
-	m_kernels[SHADE_PRIMARY_PATHS_SINGLE_METALLIC_KERNEL]->get_kernel_options().set_macro_value(GPUKernelCompilerOptions::USE_SHARED_STACK_BVH_TRAVERSAL,
-																								KERNEL_OPTION_TRUE);
-	m_kernels[SHADE_PRIMARY_PATHS_SINGLE_METALLIC_KERNEL]->get_kernel_options().set_macro_value(GPUKernelCompilerOptions::SHARED_STACK_BVH_TRAVERSAL_SIZE, 16);
-	m_kernels[SHADE_PRIMARY_PATHS_SPECULAR_DIFFUSE_KERNEL]->get_kernel_options().set_macro_value(GPUKernelCompilerOptions::USE_SHARED_STACK_BVH_TRAVERSAL,
-																								 KERNEL_OPTION_TRUE);
-	m_kernels[SHADE_PRIMARY_PATHS_SPECULAR_DIFFUSE_KERNEL]->get_kernel_options().set_macro_value(GPUKernelCompilerOptions::SHARED_STACK_BVH_TRAVERSAL_SIZE, 16);
 	m_kernels[SHADE_PATHS_KERNEL]->get_kernel_options().set_macro_value(GPUKernelCompilerOptions::USE_SHARED_STACK_BVH_TRAVERSAL, KERNEL_OPTION_TRUE);
 	m_kernels[SHADE_PATHS_KERNEL]->get_kernel_options().set_macro_value(GPUKernelCompilerOptions::SHARED_STACK_BVH_TRAVERSAL_SIZE, 16);
-
-	for (unsigned int family_index = 1; family_index < KernelMaterialSpecializationCount; family_index++)
-	{
-		const std::string& kernel_name = get_secondary_shading_kernel_name(family_index);
-		m_kernels[kernel_name]->get_kernel_options().set_macro_value(GPUKernelCompilerOptions::USE_SHARED_STACK_BVH_TRAVERSAL, KERNEL_OPTION_TRUE);
-		m_kernels[kernel_name]->get_kernel_options().set_macro_value(GPUKernelCompilerOptions::SHARED_STACK_BVH_TRAVERSAL_SIZE, 16);
-	}
 	m_kernels[TRACE_PATHS_KERNEL]->get_kernel_options().set_macro_value(GPUKernelCompilerOptions::USE_SHARED_STACK_BVH_TRAVERSAL, KERNEL_OPTION_TRUE);
 	m_kernels[TRACE_PATHS_KERNEL]->get_kernel_options().set_macro_value(GPUKernelCompilerOptions::SHARED_STACK_BVH_TRAVERSAL_SIZE, 16);
 	m_kernels[TRACE_SHADOW_RAYS_KERNEL]->get_kernel_options().set_macro_value(GPUKernelCompilerOptions::USE_SHARED_STACK_BVH_TRAVERSAL, KERNEL_OPTION_TRUE);
@@ -288,35 +184,23 @@ bool WavefrontRenderPass::launch_async(HIPRTRenderData& render_data, GPUKernelCo
 	bool defer_nee_shadow_traversal = compiler_options.get_macro_value(GPUKernelCompilerOptions::WAVEFRONT_DEFER_NEE_SHADOW_TRAVERSAL) == KERNEL_OPTION_TRUE;
 	bool run_shadow_pass			= defer_nee_shadow_traversal && m_wavefront_common.get_wavefront_data().shadow_work_capacity() > 0;
 
-	unsigned int family_block_count;
-	bool overlap_family_kernels =
-		m_wavefront_common.prepare_material_family_render_data(render_data, material_family_count, wavefront_block_count, family_block_count);
+	// The kernels that process the material family queues process one chunk of KernelWorkgroupThreadCount slots of the queues per block: one
+	// chunk per KernelWorkgroupThreadCount paths, plus one partial chunk per material family after the first. The global stack buffer holds the
+	// stacks of these blocks (GPURenderer::recreate_global_bvh_stack_buffer())
+	unsigned int material_family_block_count = (path_capacity + KernelWorkgroupThreadCount - 1) / KernelWorkgroupThreadCount + material_family_count - 1;
 
+	// Every kernel of the pass runs on the main stream
+	m_wavefront_common.prepare_main_stream_render_data(render_data);
+
+	m_wavefront_common.upload_main_stream_render_data(*m_kernels[SHADE_PRIMARY_PATHS_KERNEL], "WAVEFRONT_SHADE_PRIMARY_RENDER_DATA", main_stream);
+	m_wavefront_common.upload_main_stream_render_data(*m_kernels[SHADE_PATHS_KERNEL], "WAVEFRONT_SHADE_RENDER_DATA", main_stream);
 	m_wavefront_common.upload_main_stream_render_data(*m_kernels[TRACE_PATHS_KERNEL], "WAVEFRONT_TRACE_RENDER_DATA", main_stream);
 	m_wavefront_common.upload_main_stream_render_data(*m_kernels[TRACE_SHADOW_RAYS_KERNEL], "WAVEFRONT_TRACE_SHADOW_RENDER_DATA", main_stream);
-
-	for (unsigned int family_index = 0; family_index < material_family_count; family_index++)
-	{
-		m_wavefront_common.upload_material_family_render_data(*m_kernels[get_primary_shading_kernel_name(family_index)], "WAVEFRONT_SHADE_PRIMARY_RENDER_DATA",
-															  family_index, main_stream);
-		m_wavefront_common.upload_material_family_render_data(*m_kernels[get_secondary_shading_kernel_name(family_index)], "WAVEFRONT_SHADE_RENDER_DATA",
-															  family_index, main_stream);
-	}
+	m_wavefront_common.upload_main_stream_render_data(*m_kernels[COMPLETE_DEFERRED_PATHS_KERNEL], "WAVEFRONT_COMPLETE_DEFERRED_RENDER_DATA", main_stream);
 
 	if (!trace_classifies_material_families)
 		m_wavefront_common.upload_main_stream_render_data(*m_kernels[MATERIAL_FAMILY_ROUTING_CLASSIFY_SECONDARY_KERNEL],
 														  "WAVEFRONT_CLASSIFY_SECONDARY_MATERIAL_FAMILIES_RENDER_DATA", main_stream);
-
-	if (route_deferred_by_material_family)
-	{
-		for (unsigned int family_index = 0; family_index < material_family_count; family_index++)
-			m_wavefront_common.upload_material_family_render_data(*m_kernels[get_deferred_completion_kernel_name(family_index)],
-																  "WAVEFRONT_COMPLETE_DEFERRED_RENDER_DATA", family_index, main_stream);
-	}
-	else
-		m_wavefront_common.upload_main_stream_render_data(*m_kernels[COMPLETE_DEFERRED_PATHS_KERNEL], "WAVEFRONT_COMPLETE_DEFERRED_RENDER_DATA", main_stream);
-
-	bool read_back_material_family_counts = m_wavefront_common.update_material_family_count_readback(overlap_family_kernels);
 
 	for (unsigned int bounce_index = 0; bounce_index <= bounce_count; bounce_index++)
 	{
@@ -333,12 +217,8 @@ bool WavefrontRenderPass::launch_async(HIPRTRenderData& render_data, GPUKernelCo
 		if (bounce_index == 0 && path_capacity > 0)
 		{
 			// The camera rays pass has already appended the primary hits to the material family queues
-			launch_material_family_kernels_async(MaterialFamilyKernelType::PRIMARY_SHADING, shade_launch_args, material_family_count, family_block_count,
-												 overlap_family_kernels);
-
-			if (read_back_material_family_counts)
-				m_wavefront_common.read_back_material_family_counts_async(get_material_family_count_readback_slot(MaterialFamilyKernelType::PRIMARY_SHADING),
-																		  main_stream);
+			m_kernels[SHADE_PRIMARY_PATHS_KERNEL]->launch_asynchronous_3D_block_count(material_family_block_count, 1, 1, KernelWorkgroupThreadCount, 1, 1,
+																					  shade_launch_args, main_stream);
 		}
 		else if (bounce_index > 0 && path_capacity > 0)
 		{
@@ -350,13 +230,8 @@ bool WavefrontRenderPass::launch_async(HIPRTRenderData& render_data, GPUKernelCo
 																												 main_stream);
 			}
 
-			launch_material_family_kernels_async(MaterialFamilyKernelType::SECONDARY_SHADING, shade_launch_args, material_family_count, family_block_count,
-												 overlap_family_kernels);
-
-			// The first secondary bounce is representative of the following ones
-			if (read_back_material_family_counts && bounce_index == 1)
-				m_wavefront_common.read_back_material_family_counts_async(get_material_family_count_readback_slot(MaterialFamilyKernelType::SECONDARY_SHADING),
-																		  main_stream);
+			m_kernels[SHADE_PATHS_KERNEL]->launch_asynchronous_3D_block_count(material_family_block_count, 1, 1, KernelWorkgroupThreadCount, 1, 1,
+																			  shade_launch_args, main_stream);
 		}
 
 		if (run_shadow_pass)
@@ -382,12 +257,9 @@ bool WavefrontRenderPass::launch_async(HIPRTRenderData& render_data, GPUKernelCo
 		bool complete_by_family		 = route_deferred_by_material_family;
 		void* complete_launch_args[] = { &complete_by_family };
 
-		if (route_deferred_by_material_family)
-			launch_material_family_kernels_async(MaterialFamilyKernelType::DEFERRED_COMPLETION, complete_launch_args, material_family_count, family_block_count,
-												 overlap_family_kernels);
-		else
-			m_kernels[COMPLETE_DEFERRED_PATHS_KERNEL]->launch_asynchronous_3D_block_count(wavefront_block_count, 1, 1, 64, 1, 1, complete_launch_args,
-																						  main_stream);
+		unsigned int complete_block_count = route_deferred_by_material_family ? material_family_block_count : wavefront_block_count;
+		m_kernels[COMPLETE_DEFERRED_PATHS_KERNEL]->launch_asynchronous_3D_block_count(complete_block_count, 1, 1, KernelWorkgroupThreadCount, 1, 1,
+																					  complete_launch_args, main_stream);
 
 		if (deferred_completion_can_emit_shadow)
 			m_kernels[TRACE_SHADOW_RAYS_KERNEL]->launch_asynchronous_3D_block_count(shadow_block_count, 1, 1, 64, 1, 1, nullptr, main_stream);
@@ -413,47 +285,6 @@ void WavefrontRenderPass::update_render_data()
 		return;
 
 	m_wavefront_common.update_render_data_wavefront_data(render_data, pass_used, *m_compiler_options);
-}
-
-const std::string& WavefrontRenderPass::get_material_family_kernel_name(MaterialFamilyKernelType kernel_type, unsigned int family_index) const
-{
-	switch (kernel_type)
-	{
-	case MaterialFamilyKernelType::PRIMARY_SHADING:
-
-		return get_primary_shading_kernel_name(family_index);
-	case MaterialFamilyKernelType::SECONDARY_SHADING:
-
-		return get_secondary_shading_kernel_name(family_index);
-	case MaterialFamilyKernelType::DEFERRED_COMPLETION:
-	default:
-
-		return get_deferred_completion_kernel_name(family_index);
-	}
-}
-
-WavefrontRenderPassCommon::MaterialFamilyKernels WavefrontRenderPass::get_material_family_kernels(MaterialFamilyKernelType kernel_type) const
-{
-	WavefrontRenderPassCommon::MaterialFamilyKernels family_kernels;
-	for (unsigned int family_index = 0; family_index < KernelMaterialSpecializationCount; family_index++)
-		family_kernels[family_index] = m_kernels.at(get_material_family_kernel_name(kernel_type, family_index));
-
-	return family_kernels;
-}
-
-WavefrontRenderPassCommon::MaterialFamilyCountReadbackSlot WavefrontRenderPass::get_material_family_count_readback_slot(
-	MaterialFamilyKernelType kernel_type) const
-{
-	// The deferred completion consumes the family queues of the secondary hits
-	return kernel_type == MaterialFamilyKernelType::PRIMARY_SHADING ? WavefrontRenderPassCommon::MaterialFamilyCountReadbackSlot::PRIMARY_HITS
-																	: WavefrontRenderPassCommon::MaterialFamilyCountReadbackSlot::SECONDARY_HITS;
-}
-
-void WavefrontRenderPass::launch_material_family_kernels_async(
-	MaterialFamilyKernelType kernel_type, void** launch_args, unsigned int material_family_count, unsigned int block_count, bool overlap)
-{
-	m_wavefront_common.launch_material_family_kernels_async(get_material_family_kernels(kernel_type), get_material_family_count_readback_slot(kernel_type),
-															launch_args, material_family_count, block_count, overlap, m_renderer->get_main_stream());
 }
 
 bool WavefrontRenderPass::get_overlap_material_family_kernels() const
@@ -487,99 +318,22 @@ bool WavefrontRenderPass::is_render_pass_used(const GPUKernelCompilerOptions& co
 	return wavefront_path_strategy_uses_pass(compiler_options.get_macro_value(GPUKernelCompilerOptions::PATH_SAMPLING_STRATEGY));
 }
 
-const std::string& WavefrontRenderPass::get_primary_shading_kernel_name(unsigned int family_index) const
-{
-	switch (family_index)
-	{
-	case KernelMaterialSpecializationDiffuse:
-
-		return SHADE_PRIMARY_PATHS_DIFFUSE_KERNEL;
-	case KernelMaterialSpecializationGlass:
-
-		return SHADE_PRIMARY_PATHS_GLASS_KERNEL;
-	case KernelMaterialSpecializationSingleMetallic:
-
-		return SHADE_PRIMARY_PATHS_SINGLE_METALLIC_KERNEL;
-	case KernelMaterialSpecializationSpecularDiffuse:
-
-		return SHADE_PRIMARY_PATHS_SPECULAR_DIFFUSE_KERNEL;
-	default:
-
-		return SHADE_PRIMARY_PATHS_KERNEL;
-	}
-}
-
-const std::string& WavefrontRenderPass::get_secondary_shading_kernel_name(unsigned int family_index) const
-{
-	switch (family_index)
-	{
-	case KernelMaterialSpecializationDiffuse:
-
-		return SHADE_PATHS_DIFFUSE_KERNEL;
-	case KernelMaterialSpecializationGlass:
-
-		return SHADE_PATHS_GLASS_KERNEL;
-	case KernelMaterialSpecializationSingleMetallic:
-
-		return SHADE_PATHS_SINGLE_METALLIC_KERNEL;
-	case KernelMaterialSpecializationSpecularDiffuse:
-
-		return SHADE_PATHS_SPECULAR_DIFFUSE_KERNEL;
-	default:
-
-		return SHADE_PATHS_KERNEL;
-	}
-}
-
-const std::string& WavefrontRenderPass::get_deferred_completion_kernel_name(unsigned int family_index) const
-{
-	switch (family_index)
-	{
-	case KernelMaterialSpecializationDiffuse:
-
-		return COMPLETE_DEFERRED_PATHS_DIFFUSE_KERNEL;
-	case KernelMaterialSpecializationGlass:
-
-		return COMPLETE_DEFERRED_PATHS_GLASS_KERNEL;
-	case KernelMaterialSpecializationSingleMetallic:
-
-		return COMPLETE_DEFERRED_PATHS_SINGLE_METALLIC_KERNEL;
-	case KernelMaterialSpecializationSpecularDiffuse:
-
-		return COMPLETE_DEFERRED_PATHS_SPECULAR_DIFFUSE_KERNEL;
-	default:
-
-		return COMPLETE_DEFERRED_PATHS_KERNEL;
-	}
-}
-
 std::map<std::string, std::shared_ptr<GPUKernel>> WavefrontRenderPass::get_all_kernels()
 {
 	if (!is_render_pass_used(*m_compiler_options))
 
 		return {};
 
-	unsigned int material_family_count = WavefrontRenderPassCommon::get_material_family_count(*m_compiler_options);
-
 	std::map<std::string, std::shared_ptr<GPUKernel>> active_kernels;
 
-	for (unsigned int family_index = 0; family_index < material_family_count; family_index++)
-	{
-		active_kernels[get_primary_shading_kernel_name(family_index)]	= m_kernels.at(get_primary_shading_kernel_name(family_index));
-		active_kernels[get_secondary_shading_kernel_name(family_index)] = m_kernels.at(get_secondary_shading_kernel_name(family_index));
-	}
+	active_kernels[SHADE_PRIMARY_PATHS_KERNEL] = m_kernels.at(SHADE_PRIMARY_PATHS_KERNEL);
+	active_kernels[SHADE_PATHS_KERNEL]		   = m_kernels.at(SHADE_PATHS_KERNEL);
 
 	// Without family-routed deferred completion, TracePaths classifies the secondary hits itself
 	if (WavefrontRenderPassCommon::uses_deferred_material_family_routing(*m_compiler_options))
 		active_kernels[MATERIAL_FAMILY_ROUTING_CLASSIFY_SECONDARY_KERNEL] = m_kernels.at(MATERIAL_FAMILY_ROUTING_CLASSIFY_SECONDARY_KERNEL);
 
 	active_kernels[COMPLETE_DEFERRED_PATHS_KERNEL] = m_kernels.at(COMPLETE_DEFERRED_PATHS_KERNEL);
-
-	if (WavefrontRenderPassCommon::uses_deferred_material_family_routing(*m_compiler_options))
-	{
-		for (unsigned int family_index = 0; family_index < material_family_count; family_index++)
-			active_kernels[get_deferred_completion_kernel_name(family_index)] = m_kernels.at(get_deferred_completion_kernel_name(family_index));
-	}
 
 	active_kernels[TRACE_PATHS_KERNEL]					 = m_kernels.at(TRACE_PATHS_KERNEL);
 	active_kernels[TRACE_SHADOW_RAYS_KERNEL]			 = m_kernels.at(TRACE_SHADOW_RAYS_KERNEL);
@@ -594,15 +348,10 @@ std::map<std::string, std::shared_ptr<GPUKernel>> WavefrontRenderPass::get_traci
 
 		return {};
 
-	unsigned int material_family_count = WavefrontRenderPassCommon::get_material_family_count(*m_compiler_options);
-
 	std::map<std::string, std::shared_ptr<GPUKernel>> tracing_kernels;
 
-	for (unsigned int family_index = 0; family_index < material_family_count; family_index++)
-	{
-		tracing_kernels[get_primary_shading_kernel_name(family_index)]	 = m_kernels.at(get_primary_shading_kernel_name(family_index));
-		tracing_kernels[get_secondary_shading_kernel_name(family_index)] = m_kernels.at(get_secondary_shading_kernel_name(family_index));
-	}
+	tracing_kernels[SHADE_PRIMARY_PATHS_KERNEL] = m_kernels.at(SHADE_PRIMARY_PATHS_KERNEL);
+	tracing_kernels[SHADE_PATHS_KERNEL]			= m_kernels.at(SHADE_PATHS_KERNEL);
 
 	tracing_kernels[TRACE_PATHS_KERNEL]		  = m_kernels.at(TRACE_PATHS_KERNEL);
 	tracing_kernels[TRACE_SHADOW_RAYS_KERNEL] = m_kernels.at(TRACE_SHADOW_RAYS_KERNEL);
@@ -618,21 +367,8 @@ bool WavefrontRenderPass::kernels_ready() const
 
 		return false;
 
-	unsigned int material_family_count = WavefrontRenderPassCommon::get_material_family_count(*m_compiler_options);
-
-	if (WavefrontRenderPassCommon::uses_deferred_material_family_routing(*m_compiler_options))
-	{
-		for (unsigned int family_index = 0; family_index < material_family_count; family_index++)
-			if (!m_kernels.at(get_deferred_completion_kernel_name(family_index))->has_been_compiled())
-
-				return false;
-	}
-
-	for (unsigned int family_index = 0; family_index < material_family_count; family_index++)
-		if (!m_kernels.at(get_primary_shading_kernel_name(family_index))->has_been_compiled() ||
-			!m_kernels.at(get_secondary_shading_kernel_name(family_index))->has_been_compiled())
-
-			return false;
+	if (!m_kernels.at(SHADE_PRIMARY_PATHS_KERNEL)->has_been_compiled() || !m_kernels.at(SHADE_PATHS_KERNEL)->has_been_compiled())
+		return false;
 
 	if (WavefrontRenderPassCommon::uses_deferred_material_family_routing(*m_compiler_options))
 		return m_kernels.at(MATERIAL_FAMILY_ROUTING_CLASSIFY_SECONDARY_KERNEL)->has_been_compiled();

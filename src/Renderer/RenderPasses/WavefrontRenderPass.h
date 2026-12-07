@@ -18,20 +18,8 @@ class WavefrontRenderPass : public RenderPass
 public:
 	static const std::string WAVEFRONT_RENDER_PASS_NAME;
 	static const std::string SHADE_PRIMARY_PATHS_KERNEL;
-	static const std::string SHADE_PRIMARY_PATHS_DIFFUSE_KERNEL;
-	static const std::string SHADE_PRIMARY_PATHS_GLASS_KERNEL;
-	static const std::string SHADE_PRIMARY_PATHS_SINGLE_METALLIC_KERNEL;
-	static const std::string SHADE_PRIMARY_PATHS_SPECULAR_DIFFUSE_KERNEL;
 	static const std::string SHADE_PATHS_KERNEL;
-	static const std::string SHADE_PATHS_DIFFUSE_KERNEL;
-	static const std::string SHADE_PATHS_GLASS_KERNEL;
-	static const std::string SHADE_PATHS_SINGLE_METALLIC_KERNEL;
-	static const std::string SHADE_PATHS_SPECULAR_DIFFUSE_KERNEL;
 	static const std::string COMPLETE_DEFERRED_PATHS_KERNEL;
-	static const std::string COMPLETE_DEFERRED_PATHS_DIFFUSE_KERNEL;
-	static const std::string COMPLETE_DEFERRED_PATHS_GLASS_KERNEL;
-	static const std::string COMPLETE_DEFERRED_PATHS_SINGLE_METALLIC_KERNEL;
-	static const std::string COMPLETE_DEFERRED_PATHS_SPECULAR_DIFFUSE_KERNEL;
 	static const std::string TRACE_PATHS_KERNEL;
 	static const std::string TRACE_SHADOW_RAYS_KERNEL;
 	static const std::string NEE_DEFERRED_MIS_CONTEXT_SIZE_KERNEL;
@@ -66,22 +54,7 @@ public:
 	void set_overlap_material_family_kernels(bool overlap_material_family_kernels);
 
 private:
-	enum class MaterialFamilyKernelType
-	{
-		PRIMARY_SHADING,
-		SECONDARY_SHADING,
-		DEFERRED_COMPLETION
-	};
-
-	const std::string& get_primary_shading_kernel_name(unsigned int family_index) const;
-	const std::string& get_secondary_shading_kernel_name(unsigned int family_index) const;
-	const std::string& get_deferred_completion_kernel_name(unsigned int family_index) const;
 	bool kernels_ready() const;
-	const std::string& get_material_family_kernel_name(MaterialFamilyKernelType kernel_type, unsigned int family_index) const;
-	WavefrontRenderPassCommon::MaterialFamilyKernels get_material_family_kernels(MaterialFamilyKernelType kernel_type) const;
-	WavefrontRenderPassCommon::MaterialFamilyCountReadbackSlot get_material_family_count_readback_slot(MaterialFamilyKernelType kernel_type) const;
-	void launch_material_family_kernels_async(
-		MaterialFamilyKernelType kernel_type, void** launch_args, unsigned int material_family_count, unsigned int block_count, bool overlap);
 
 	int2_t m_render_resolution = make_int2(0, 0);
 

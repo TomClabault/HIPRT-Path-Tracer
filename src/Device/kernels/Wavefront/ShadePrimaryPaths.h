@@ -6,7 +6,20 @@
 #ifndef KERNELS_WAVEFRONT_SHADE_PRIMARY_PATHS_H
 #define KERNELS_WAVEFRONT_SHADE_PRIMARY_PATHS_H
 
+#include "Device/includes/Wavefront/WavefrontMaterialFamilyChunks.h"
 #include "Device/includes/Wavefront/WavefrontShading.h"
+
+/**
+ * Shades the primary hit of the pixel 'pixel_index' of the queue of the material family 'materialFamily'
+ */
+template <unsigned int materialFamily>
+struct WavefrontShadePrimaryFamilyPath
+{
+	HIPRT_DEVICE HIPRT_FORCEINLINE static void process(HIPRTRenderData& render_data, unsigned int pixel_index, unsigned int bounce_count)
+	{
+		wavefront_shade_path<true, WavefrontFamilyMaterial<materialFamily>>(render_data, bounce_count, pixel_index);
+	}
+};
 
 #ifdef __KERNELCC__
 // HIP does not support dynamic initialization of device pointers in constant memory, so keep the uploaded structure as raw bytes.
@@ -21,12 +34,14 @@ GLOBAL_KERNEL_SIGNATURE(void) inline WavefrontShadePrimaryPaths(HIPRTRenderData 
 {
 #ifdef __KERNELCC__
 	HIPRTRenderData& render_data = *reinterpret_cast<HIPRTRenderData*>(WAVEFRONT_SHADE_PRIMARY_RENDER_DATA);
-	unsigned int queue_slot		 = blockIdx.x * blockDim.x + threadIdx.x;
-	unsigned int queue_stride	 = gridDim.x * blockDim.x;
+
+	// The camera rays pass has appended the active pixels to the queue of the material family of their primary hit.
+	//
+	// One chunk of the material family queues per block, every material family in this launch (WavefrontMaterialFamilyChunks.h)
+	wavefront_process_material_family_chunk<WavefrontShadePrimaryFamilyPath>(render_data, blockIdx.x, threadIdx.x, bounce_count);
 #else  // #ifdef __KERNELCC__
 	unsigned int queue_slot	  = static_cast<unsigned int>(x + y * render_data.render_settings.render_resolution.x);
 	unsigned int queue_stride = 1;
-#endif // #ifdef __KERNELCC__
 
 	// The camera rays pass has appended the active pixels to the queue of the material family of their primary hit
 	unsigned int material_family   = KERNEL_MATERIAL_SPECIALIZATION;
@@ -44,6 +59,7 @@ GLOBAL_KERNEL_SIGNATURE(void) inline WavefrontShadePrimaryPaths(HIPRTRenderData 
 
 		wavefront_shade_path<true>(render_data, bounce_count, pixel_index);
 	}
+#endif // #ifdef __KERNELCC__
 }
 
 #endif // #ifndef KERNELS_WAVEFRONT_SHADE_PRIMARY_PATHS_H

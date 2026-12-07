@@ -6,7 +6,23 @@
 #ifndef KERNELS_WAVEFRONT_SHADE_PATHS_H
 #define KERNELS_WAVEFRONT_SHADE_PATHS_H
 
+#include "Device/includes/Wavefront/WavefrontMaterialFamilyChunks.h"
 #include "Device/includes/Wavefront/WavefrontShading.h"
+
+/**
+ * Shades the vertex of the path 'path_index' of the queue of the material family 'materialFamily'
+ */
+template <unsigned int materialFamily>
+struct WavefrontShadeFamilyPath
+{
+	HIPRT_DEVICE HIPRT_FORCEINLINE static void process(HIPRTRenderData& render_data, unsigned int path_index, unsigned int bounce_count)
+	{
+		if (render_data.wavefront_data.path_state_flags[path_index] & WAVEFRONT_PATH_STATE_TERMINAL)
+			return;
+
+		wavefront_shade_path<false, WavefrontFamilyMaterial<materialFamily>>(render_data, bounce_count, path_index);
+	}
+};
 
 #ifdef __KERNELCC__
 // HIP does not support dynamic initialization of device pointers in constant memory, so keep the uploaded structure as raw bytes.
@@ -24,11 +40,12 @@ inline WavefrontShadePaths(HIPRTRenderData render_data, unsigned int bounce_coun
 #ifdef __KERNELCC__
 	HIPRTRenderData& render_data = *reinterpret_cast<HIPRTRenderData*>(WAVEFRONT_SHADE_RENDER_DATA);
 
-	unsigned int queue_slot	  = blockIdx.x * blockDim.x + threadIdx.x;
-	unsigned int queue_stride = gridDim.x * blockDim.x;
+	// TracePaths or the secondary classification pass has appended the paths to the queue of the material family of their hit.
+	//
+	// One chunk of the material family queues per block, every material family in this launch (WavefrontMaterialFamilyChunks.h)
+	wavefront_process_material_family_chunk<WavefrontShadeFamilyPath>(render_data, blockIdx.x, threadIdx.x, bounce_count);
 #else  // #ifdef __KERNELCC__
 	unsigned int queue_stride = render_data.wavefront_data.path_capacity;
-#endif // #ifdef __KERNELCC__
 
 	// TracePaths or the secondary classification pass has appended the paths to the queue of the material family of their hit
 	unsigned int material_family   = KERNEL_MATERIAL_SPECIALIZATION;
@@ -49,6 +66,7 @@ inline WavefrontShadePaths(HIPRTRenderData render_data, unsigned int bounce_coun
 
 		wavefront_shade_path<false>(render_data, bounce_count, path_index);
 	}
+#endif // #ifdef __KERNELCC__
 }
 
 #endif // #ifndef KERNELS_WAVEFRONT_SHADE_PATHS_H

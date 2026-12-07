@@ -7,6 +7,15 @@
 #define KERNELS_WAVEFRONT_COMPLETE_DEFERRED_PATHS_H
 
 #include "Device/includes/Wavefront/WavefrontCommon.h"
+#include "Device/includes/Wavefront/WavefrontMaterialFamilyChunks.h"
+
+// The deferred completion is routed by material family with the principled BSDF and the NEE estimator whose deferred MIS evaluates the stored
+// light candidates with the material of the previous vertex (get_wavefront_routing_configuration())
+#if BSDFKernelModel == BSDF_PRINCIPLED && DirectLightNEEEstimator == LSS_RIS_BSDF_AND_LIGHT
+#define WAVEFRONT_DEFERRED_COMPLETION_ROUTED_BY_MATERIAL_FAMILY KERNEL_OPTION_TRUE
+#else
+#define WAVEFRONT_DEFERRED_COMPLETION_ROUTED_BY_MATERIAL_FAMILY KERNEL_OPTION_FALSE
+#endif // #if BSDFKernelModel == BSDF_PRINCIPLED && DirectLightNEEEstimator == LSS_RIS_BSDF_AND_LIGHT
 
 // Non-family completion uses the completion queue; family-routed completion scans the preceding shade queues and filters terminal paths and misses.
 template <typename PreviousBSDFMaterialType>
@@ -83,6 +92,23 @@ HIPRT_DEVICE static void wavefront_complete_terminated_path(HIPRTRenderData& ren
 		wavefront_finalize_path(render_data, path_index, x, y, ray_payload, random_number_generator);
 }
 
+/**
+ * Completes the path 'path_index' of the queue of the material family 'materialFamily' if it has ended or missed
+ */
+template <unsigned int materialFamily>
+struct WavefrontCompleteFamilyPath
+{
+	HIPRT_DEVICE HIPRT_FORCEINLINE static void process(HIPRTRenderData& render_data, unsigned int path_index)
+	{
+		// The family queues hold the paths shaded at this bounce, including the ones that TracePaths has continued
+		unsigned int path_flags = render_data.wavefront_data.path_state_flags[path_index];
+		if (!(path_flags & WAVEFRONT_PATH_STATE_TERMINAL) && (path_flags & WAVEFRONT_PATH_STATE_INTERSECTION_FOUND))
+			return;
+
+		wavefront_complete_terminated_path<WavefrontFamilyMaterial<materialFamily>>(render_data, path_index);
+	}
+};
+
 #ifdef __KERNELCC__
 extern "C"
 {
@@ -98,8 +124,22 @@ GLOBAL_KERNEL_SIGNATURE(void) inline WavefrontCompleteDeferredPaths(HIPRTRenderD
 
 #ifdef __KERNELCC__
 	HIPRTRenderData& render_data = *reinterpret_cast<HIPRTRenderData*>(WAVEFRONT_COMPLETE_DEFERRED_RENDER_DATA);
-	unsigned int queue_slot		 = blockIdx.x * blockDim.x + threadIdx.x;
-	unsigned int queue_stride	 = gridDim.x * blockDim.x;
+
+#if WAVEFRONT_DEFERRED_COMPLETION_ROUTED_BY_MATERIAL_FAMILY == KERNEL_OPTION_TRUE
+	if (route_by_family)
+	{
+		if (render_data.wavefront_data.material_family_routing_enabled == 0)
+			return;
+
+		// One chunk of the material family queues per block, every material family in this launch (WavefrontMaterialFamilyChunks.h)
+		wavefront_process_material_family_chunk<WavefrontCompleteFamilyPath>(render_data, blockIdx.x, threadIdx.x);
+
+		return;
+	}
+#endif // #if WAVEFRONT_DEFERRED_COMPLETION_ROUTED_BY_MATERIAL_FAMILY == KERNEL_OPTION_TRUE
+
+	unsigned int queue_slot	  = blockIdx.x * blockDim.x + threadIdx.x;
+	unsigned int queue_stride = gridDim.x * blockDim.x;
 #else  // #ifdef __KERNELCC__
 	unsigned int queue_stride = render_data.wavefront_data.path_capacity;
 #endif // #ifdef __KERNELCC__
