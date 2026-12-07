@@ -9,6 +9,7 @@
 #include "Device/includes/FixIntellisense.h"
 #include "HostDeviceCommon/KernelOptions/KernelOptions.h"
 #include "HostDeviceCommon/RenderData.h"
+#include "HostDeviceCommon/WavefrontRoutingConfiguration.h"
 
 /**
  * The wavefront kernels that process the paths of the material family queues handle every material family in one launch. The queues of the
@@ -22,14 +23,6 @@
  * The host launches one block per chunk that the queues can need: one per KernelWorkgroupThreadCount paths, plus one partial chunk per material
  * family after the first. The blocks past the last chunk have no work
  */
-
-// Number of material families that the vertices are sorted into: only the principled BSDF has families other than
-// KernelMaterialSpecializationAll (WavefrontRoutingConfiguration)
-#if BSDFKernelModel == BSDF_PRINCIPLED
-#define WAVEFRONT_MATERIAL_FAMILY_COUNT KernelMaterialSpecializationCount
-#else
-#define WAVEFRONT_MATERIAL_FAMILY_COUNT 1
-#endif // #if BSDFKernelModel == BSDF_PRINCIPLED
 
 /**
  * Number of paths in the queue of the material family 'material_family'
@@ -77,7 +70,9 @@ HIPRT_DEVICE HIPRT_FORCEINLINE void wavefront_process_material_family_chunk(HIPR
 		return;
 	}
 
-	if constexpr (materialFamily + 1 < WAVEFRONT_MATERIAL_FAMILY_COUNT)
+	// Number of material families that the vertices are sorted into: only the principled BSDF has families other than
+	// KernelMaterialSpecializationAll
+	if constexpr (materialFamily + 1 < wavefront_material_family_count(BSDFKernelModel))
 	{
 		wavefront_process_material_family_chunk<FamilyPathProcessor, materialFamily + 1>(render_data, chunk_index - chunk_count, thread_index, arguments...);
 	}

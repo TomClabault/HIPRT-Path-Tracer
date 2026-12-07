@@ -8,14 +8,7 @@
 
 #include "Device/includes/Wavefront/WavefrontCommon.h"
 #include "Device/includes/Wavefront/WavefrontMaterialFamilyChunks.h"
-
-// The deferred completion is routed by material family with the principled BSDF and the NEE estimator whose deferred MIS evaluates the stored
-// light candidates with the material of the previous vertex (get_wavefront_routing_configuration())
-#if BSDFKernelModel == BSDF_PRINCIPLED && DirectLightNEEEstimator == LSS_RIS_BSDF_AND_LIGHT
-#define WAVEFRONT_DEFERRED_COMPLETION_ROUTED_BY_MATERIAL_FAMILY KERNEL_OPTION_TRUE
-#else
-#define WAVEFRONT_DEFERRED_COMPLETION_ROUTED_BY_MATERIAL_FAMILY KERNEL_OPTION_FALSE
-#endif // #if BSDFKernelModel == BSDF_PRINCIPLED && DirectLightNEEEstimator == LSS_RIS_BSDF_AND_LIGHT
+#include "HostDeviceCommon/WavefrontRoutingConfiguration.h"
 
 // Non-family completion uses the completion queue; family-routed completion scans the preceding shade queues and filters terminal paths and misses.
 template <typename PreviousBSDFMaterialType>
@@ -111,46 +104,49 @@ struct WavefrontCompleteFamilyPath
 
 // The CPU renderer does not run the wavefront path tracer: the kernel only exists on the GPU
 #ifdef __KERNELCC__
+/**
+ * Completes the paths of the completion queue or, with 'routeByMaterialFamily', the paths of the material family queues that have ended or
+ * missed (wavefront_routes_deferred_completion_by_material_family())
+ */
+template <bool routeByMaterialFamily>
+HIPRT_DEVICE HIPRT_FORCEINLINE void wavefront_complete_deferred_paths(HIPRTRenderData& render_data)
+{
+	if constexpr (routeByMaterialFamily)
+		// One chunk of the material family queues per block, every material family in this launch (WavefrontMaterialFamilyChunks.h)
+		wavefront_process_material_family_chunk<WavefrontCompleteFamilyPath>(render_data, blockIdx.x, threadIdx.x);
+	else
+	{
+		// The completion queue holds the paths of every material family: their previous vertex is evaluated with the material of the
+		// KernelMaterialSpecializationAll family
+		using KernelMaterial = WavefrontFamilyMaterial<KernelMaterialSpecializationAll>;
+
+		unsigned int queue_slot	  = blockIdx.x * blockDim.x + threadIdx.x;
+		unsigned int queue_stride = gridDim.x * blockDim.x;
+
+		unsigned int queue_count = hippt::atomic_fetch_add(render_data.wavefront_data.queue_counts[WAVEFRONT_COMPLETION_QUEUE_INDEX], 0u);
+		if (queue_count > render_data.wavefront_data.path_capacity)
+			queue_count = render_data.wavefront_data.path_capacity;
+
+		for (; queue_slot < queue_count; queue_slot += queue_stride)
+		{
+			unsigned int path_index = render_data.wavefront_data.path_queues[WAVEFRONT_COMPLETION_QUEUE_INDEX][queue_slot];
+			if (path_index >= render_data.wavefront_data.path_capacity)
+				continue;
+
+			wavefront_complete_terminated_path<KernelMaterial>(render_data, path_index);
+		}
+	}
+}
+
 extern "C"
 {
 	HIPRT_DEVICE __constant__ unsigned char WAVEFRONT_COMPLETE_DEFERRED_RENDER_DATA[sizeof(HIPRTRenderData)];
 }
-GLOBAL_KERNEL_SIGNATURE(void) __launch_bounds__(64) WavefrontCompleteDeferredPaths(bool route_by_family)
+GLOBAL_KERNEL_SIGNATURE(void) __launch_bounds__(64) WavefrontCompleteDeferredPaths()
 {
-	// The completion queue holds the paths of every material family: their previous vertex is evaluated with the material of the
-	// KernelMaterialSpecializationAll family
-	using KernelMaterial = WavefrontFamilyMaterial<KernelMaterialSpecializationAll>;
-
 	HIPRTRenderData& render_data = *reinterpret_cast<HIPRTRenderData*>(WAVEFRONT_COMPLETE_DEFERRED_RENDER_DATA);
 
-#if WAVEFRONT_DEFERRED_COMPLETION_ROUTED_BY_MATERIAL_FAMILY == KERNEL_OPTION_TRUE
-	if (route_by_family)
-	{
-		if (render_data.wavefront_data.material_family_routing_enabled == 0)
-			return;
-
-		// One chunk of the material family queues per block, every material family in this launch (WavefrontMaterialFamilyChunks.h)
-		wavefront_process_material_family_chunk<WavefrontCompleteFamilyPath>(render_data, blockIdx.x, threadIdx.x);
-
-		return;
-	}
-#endif // #if WAVEFRONT_DEFERRED_COMPLETION_ROUTED_BY_MATERIAL_FAMILY == KERNEL_OPTION_TRUE
-
-	unsigned int queue_slot	  = blockIdx.x * blockDim.x + threadIdx.x;
-	unsigned int queue_stride = gridDim.x * blockDim.x;
-
-	unsigned int queue_count = hippt::atomic_fetch_add(render_data.wavefront_data.queue_counts[WAVEFRONT_COMPLETION_QUEUE_INDEX], 0u);
-	if (queue_count > render_data.wavefront_data.path_capacity)
-		queue_count = render_data.wavefront_data.path_capacity;
-
-	for (; queue_slot < queue_count; queue_slot += queue_stride)
-	{
-		unsigned int path_index = render_data.wavefront_data.path_queues[WAVEFRONT_COMPLETION_QUEUE_INDEX][queue_slot];
-		if (path_index >= render_data.wavefront_data.path_capacity)
-			continue;
-
-		wavefront_complete_terminated_path<KernelMaterial>(render_data, path_index);
-	}
+	wavefront_complete_deferred_paths<wavefront_routes_deferred_completion_by_material_family(BSDFKernelModel, DirectLightNEEEstimator)>(render_data);
 }
 #endif // #ifdef __KERNELCC__
 

@@ -5,9 +5,9 @@
 
 #include "HostDeviceCommon/KernelOptions/DirectLightSamplingOptions.h"
 #include "HostDeviceCommon/KernelOptions/IlluminationAwareKDTreeOptions.h"
+#include "HostDeviceCommon/WavefrontRoutingConfiguration.h"
 #include "Renderer/GPURenderer.h"
 #include "Renderer/RenderPasses/WavefrontRenderPass.h"
-#include "Renderer/RenderPasses/WavefrontRoutingConfiguration.h"
 
 #include <algorithm>
 
@@ -250,12 +250,9 @@ bool WavefrontRenderPass::launch_async(HIPRTRenderData& render_data, GPUKernelCo
 			m_wavefront_common.reset_shadow_work_count_async(main_stream);
 
 		// Family-routed deferred completion reuses these queues and filters paths by terminal/miss state.
-		bool complete_by_family		 = route_deferred_by_material_family;
-		void* complete_launch_args[] = { &complete_by_family };
-
 		unsigned int complete_block_count = route_deferred_by_material_family ? material_family_block_count : wavefront_block_count;
-		m_kernels[COMPLETE_DEFERRED_PATHS_KERNEL]->launch_asynchronous_3D_block_count(complete_block_count, 1, 1, KernelWorkgroupThreadCount, 1, 1,
-																					  complete_launch_args, main_stream);
+		m_kernels[COMPLETE_DEFERRED_PATHS_KERNEL]->launch_asynchronous_3D_block_count(complete_block_count, 1, 1, KernelWorkgroupThreadCount, 1, 1, nullptr,
+																					  main_stream);
 
 		if (deferred_completion_can_emit_shadow)
 			m_kernels[TRACE_SHADOW_RAYS_KERNEL]->launch_asynchronous_3D_block_count(shadow_block_count, 1, 1, 64, 1, 1, nullptr, main_stream);

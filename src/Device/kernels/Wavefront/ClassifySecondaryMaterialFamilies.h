@@ -43,9 +43,6 @@ GLOBAL_KERNEL_SIGNATURE(void) __launch_bounds__(64) ClassifySecondaryMaterialFam
 	unsigned int queue_slot		 = blockIdx.x * blockDim.x + threadIdx.x;
 	unsigned int queue_stride	 = gridDim.x * blockDim.x;
 
-	if (render_data.wavefront_data.material_family_routing_enabled == 0)
-		return;
-
 	unsigned int input_count = hippt::atomic_fetch_add(render_data.wavefront_data.queue_counts[0], 0u);
 	if (input_count > render_data.wavefront_data.path_capacity)
 		input_count = render_data.wavefront_data.path_capacity;

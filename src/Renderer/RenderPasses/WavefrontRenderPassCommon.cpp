@@ -5,8 +5,8 @@
 
 #include "HIPRT-Orochi/HIPRTOrochiUtils.h"
 #include "HostDeviceCommon/KernelOptions/DirectLightSamplingOptions.h"
+#include "HostDeviceCommon/WavefrontRoutingConfiguration.h"
 #include "Renderer/RenderPasses/WavefrontRenderPassCommon.h"
-#include "Renderer/RenderPasses/WavefrontRoutingConfiguration.h"
 #include "Utils/Debug.h"
 
 #include <algorithm>
