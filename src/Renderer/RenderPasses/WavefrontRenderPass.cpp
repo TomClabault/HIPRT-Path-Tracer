@@ -190,17 +190,17 @@ bool WavefrontRenderPass::launch_async(HIPRTRenderData& render_data, GPUKernelCo
 	unsigned int material_family_block_count = (path_capacity + KernelWorkgroupThreadCount - 1) / KernelWorkgroupThreadCount + material_family_count - 1;
 
 	// Every kernel of the pass runs on the main stream
-	m_wavefront_common.prepare_main_stream_render_data(render_data);
+	m_wavefront_common.prepare_render_data(render_data);
 
-	m_wavefront_common.upload_main_stream_render_data(*m_kernels[SHADE_PRIMARY_PATHS_KERNEL], "WAVEFRONT_SHADE_PRIMARY_RENDER_DATA", main_stream);
-	m_wavefront_common.upload_main_stream_render_data(*m_kernels[SHADE_PATHS_KERNEL], "WAVEFRONT_SHADE_RENDER_DATA", main_stream);
-	m_wavefront_common.upload_main_stream_render_data(*m_kernels[TRACE_PATHS_KERNEL], "WAVEFRONT_TRACE_RENDER_DATA", main_stream);
-	m_wavefront_common.upload_main_stream_render_data(*m_kernels[TRACE_SHADOW_RAYS_KERNEL], "WAVEFRONT_TRACE_SHADOW_RENDER_DATA", main_stream);
-	m_wavefront_common.upload_main_stream_render_data(*m_kernels[COMPLETE_DEFERRED_PATHS_KERNEL], "WAVEFRONT_COMPLETE_DEFERRED_RENDER_DATA", main_stream);
+	m_wavefront_common.upload_render_data(*m_kernels[SHADE_PRIMARY_PATHS_KERNEL], "WAVEFRONT_SHADE_PRIMARY_RENDER_DATA", main_stream);
+	m_wavefront_common.upload_render_data(*m_kernels[SHADE_PATHS_KERNEL], "WAVEFRONT_SHADE_RENDER_DATA", main_stream);
+	m_wavefront_common.upload_render_data(*m_kernels[TRACE_PATHS_KERNEL], "WAVEFRONT_TRACE_RENDER_DATA", main_stream);
+	m_wavefront_common.upload_render_data(*m_kernels[TRACE_SHADOW_RAYS_KERNEL], "WAVEFRONT_TRACE_SHADOW_RENDER_DATA", main_stream);
+	m_wavefront_common.upload_render_data(*m_kernels[COMPLETE_DEFERRED_PATHS_KERNEL], "WAVEFRONT_COMPLETE_DEFERRED_RENDER_DATA", main_stream);
 
 	if (!trace_classifies_material_families)
-		m_wavefront_common.upload_main_stream_render_data(*m_kernels[MATERIAL_FAMILY_ROUTING_CLASSIFY_SECONDARY_KERNEL],
-														  "WAVEFRONT_CLASSIFY_SECONDARY_MATERIAL_FAMILIES_RENDER_DATA", main_stream);
+		m_wavefront_common.upload_render_data(*m_kernels[MATERIAL_FAMILY_ROUTING_CLASSIFY_SECONDARY_KERNEL],
+											  "WAVEFRONT_CLASSIFY_SECONDARY_MATERIAL_FAMILIES_RENDER_DATA", main_stream);
 
 	for (unsigned int bounce_index = 0; bounce_index <= bounce_count; bounce_index++)
 	{
@@ -285,16 +285,6 @@ void WavefrontRenderPass::update_render_data()
 		return;
 
 	m_wavefront_common.update_render_data_wavefront_data(render_data, pass_used, *m_compiler_options);
-}
-
-bool WavefrontRenderPass::get_overlap_material_family_kernels() const
-{
-	return m_wavefront_common.get_overlap_material_family_kernels();
-}
-
-void WavefrontRenderPass::set_overlap_material_family_kernels(bool overlap_material_family_kernels)
-{
-	m_wavefront_common.set_overlap_material_family_kernels(overlap_material_family_kernels);
 }
 
 void WavefrontRenderPass::reset(bool reset_by_camera_movement)

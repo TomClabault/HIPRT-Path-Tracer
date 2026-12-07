@@ -50,9 +50,6 @@ public:
 	virtual std::map<std::string, std::shared_ptr<GPUKernel>> get_all_kernels() override;
 	virtual std::map<std::string, std::shared_ptr<GPUKernel>> get_tracing_kernels() override;
 
-	bool get_overlap_material_family_kernels() const;
-	void set_overlap_material_family_kernels(bool overlap_material_family_kernels);
-
 private:
 	bool kernels_ready() const;
 

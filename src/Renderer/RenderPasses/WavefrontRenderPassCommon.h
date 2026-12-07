@@ -12,7 +12,6 @@
 #include "HostDeviceCommon/RenderData.h"
 #include "Renderer/CPUGPUCommonDataStructures/WavefrontDataHost.h"
 
-#include <array>
 #include <cstddef>
 #include <memory>
 
@@ -21,28 +20,13 @@
  *
  * - the wavefront staging buffers and their sizes,
  * - the material family queues filled by the camera rays pass and their counters,
- * - the streams and events that overlap the kernels of the different material families,
- * - the per-family render data with their slice of the global BVH traversal stack buffer.
+ * - the render data uploaded to the '__constant__' render data of the wavefront kernels.
  *
  * The kernels themselves are owned by the render pass and are given to the functions of this class as parameters
  */
 class WavefrontRenderPassCommon
 {
 public:
-	// Which part of the read back material family counts is used to choose the dominant family of a pass
-	enum class MaterialFamilyCountReadbackSlot
-	{
-		// The counts of the family queues filled with the primary hits
-		PRIMARY_HITS = 0,
-		// The counts of the family queues filled with the hits of the first secondary bounce
-		SECONDARY_HITS = 1
-	};
-
-	// One kernel per material family, indexed by the KernelMaterialSpecialization of the family
-	using MaterialFamilyKernels = std::array<std::shared_ptr<GPUKernel>, KernelMaterialSpecializationCount>;
-
-	WavefrontRenderPassCommon();
-
 	static unsigned int get_material_family_count(const GPUKernelCompilerOptions& compiler_options);
 	static bool uses_deferred_material_family_routing(const GPUKernelCompilerOptions& compiler_options);
 	static unsigned int get_shadow_work_capacity(unsigned int path_capacity, const GPUKernelCompilerOptions& compiler_options);
@@ -99,55 +83,13 @@ public:
 	void reset_shadow_queue_overflow_count_async(oroStream_t stream);
 
 	/**
-	 * Copies 'render_data' to the pinned render data of the main stream kernels and of each material family.
-	 *
-	 * If the material family kernels can overlap, each family gets its own slice of the global BVH traversal stack buffer.
-	 * 'family_block_count' is set to the grid size of the family kernels.
-	 *
-	 * Returns whether the material family kernels overlap
+	 * Copies 'render_data' to the pinned render data that upload_render_data() uploads to the kernels
 	 */
-	bool prepare_material_family_render_data(const HIPRTRenderData& render_data,
-											 unsigned int material_family_count,
-											 unsigned int wavefront_block_count,
-											 unsigned int& family_block_count);
+	void prepare_render_data(const HIPRTRenderData& render_data);
 	/**
-	 * Prepares the render data of the main stream kernels, without the render data of the material families
+	 * Uploads the render data prepared by prepare_render_data() to the '__constant__' 'global_name' of 'kernel'
 	 */
-	void prepare_main_stream_render_data(const HIPRTRenderData& render_data);
-	/**
-	 * Uploads the render data of the main stream kernels prepared by prepare_material_family_render_data() or
-	 * prepare_main_stream_render_data() to the '__constant__' 'global_name' of 'kernel'
-	 */
-	void upload_main_stream_render_data(GPUKernel& kernel, const char* global_name, oroStream_t stream);
-	/**
-	 * Uploads the render data of the material family 'family_index' prepared by prepare_material_family_render_data()
-	 * to the '__constant__' 'global_name' of 'kernel'
-	 */
-	void upload_material_family_render_data(GPUKernel& kernel, const char* global_name, unsigned int family_index, oroStream_t stream);
-
-	/**
-	 * Returns whether the material family counts must be read back this frame and advances the read back frame counter
-	 */
-	bool update_material_family_count_readback(bool overlap_family_kernels);
-	void read_back_material_family_counts_async(MaterialFamilyCountReadbackSlot readback_slot, oroStream_t main_stream);
-	unsigned int get_dominant_material_family(MaterialFamilyCountReadbackSlot readback_slot, unsigned int material_family_count) const;
-
-	/**
-	 * Launches the kernel of each of the 'material_family_count' material families with 'block_count' blocks of 64 threads.
-	 *
-	 * If 'overlap', the dominant family of 'readback_slot' runs on 'main_stream' and the other families on their own
-	 * streams, joined back on 'main_stream'. Otherwise, the families run one after the other on 'main_stream'
-	 */
-	void launch_material_family_kernels_async(const MaterialFamilyKernels& family_kernels,
-											  MaterialFamilyCountReadbackSlot readback_slot,
-											  void** launch_args,
-											  unsigned int material_family_count,
-											  unsigned int block_count,
-											  bool overlap,
-											  oroStream_t main_stream);
-
-	bool get_overlap_material_family_kernels() const;
-	void set_overlap_material_family_kernels(bool overlap_material_family_kernels);
+	void upload_render_data(GPUKernel& kernel, const char* global_name, oroStream_t stream);
 
 private:
 	bool m_staging_buffers_allocated						   = false;
@@ -157,41 +99,9 @@ private:
 	bool m_nee_deferred_mis_context_byte_size_dirty			   = true;
 
 	WavefrontDataHost<OrochiBuffer> m_wavefront_data;
-	// Entry 0 is the render data of the kernels that run on the main stream.
-	// Entry 1 + family_index is the render data of the kernels of that material family: each family gets
-	// its own slice of the global BVH traversal stack buffer so that the families can run concurrently
+	// Render data of the wavefront kernels, uploaded to each kernel before its launch
 	OrochiBuffer<HIPRTRenderData> m_render_data_host_pinned;
 	OrochiBuffer<unsigned int> m_zero_host_pinned;
-
-	// The family counters read back from the GPU to find the dominant material family of each shading pass.
-	// Entries [0, KernelMaterialSpecializationCount) are the counts of the primary shading pass, the following entries
-	// are the counts of the first secondary shading pass.
-	// The copies are asynchronous and never waited on: the counts are only used to choose which family kernel runs
-	// on the main stream so values that are stale or still being written cannot affect the image
-	OrochiBuffer<unsigned int> m_material_family_counts_host_pinned;
-	// The counts are read back once every that many frames: the dominant family rarely changes from one sample to the next
-	// and each read back adds a copy command on the main stream
-	static constexpr unsigned int MATERIAL_FAMILY_COUNT_READBACK_PERIOD = 16;
-	unsigned int m_material_family_count_readback_frame_counter			= 0;
-
-	// The shading and deferred completion kernels of the different material families run concurrently on their own streams.
-	// On a RX 7900 XTX (white room, 1280x720) this went from 73 to 80 samples/s compared to launching them one after the other
-	// on the main stream, with one HIP hardware queue per stream (see HIPRTOrochiCtx::set_HIP_hardware_queue_count())
-	//
-	// The dominant family (the one with the most paths) runs on the main stream so that it starts right after the kernel
-	// that produced its queue: a kernel behind a cross-stream wait is only submitted once the worker thread of its stream
-	// has seen the wait complete on the CPU. Only the other families are forked to their own streams.
-	//
-	// If false, the families run one after the other on the main stream instead. This is slower but the execution time of each
-	// family kernel is then its real cost: when overlapped, it also includes the time spent waiting for the other families
-	bool m_overlap_material_family_kernels = true;
-
-	// One stream per material family for the overlapped family kernels
-	oroStream_t m_material_family_streams[KernelMaterialSpecializationCount] = {};
-	// Recorded on the main stream before the family kernels so that the family streams wait for the previous work of the main stream
-	oroEvent_t m_material_family_fork_event = nullptr;
-	// Recorded on each forked family stream after its kernel so that the main stream waits for all the families before continuing
-	oroEvent_t m_material_family_join_events[KernelMaterialSpecializationCount] = {};
 };
 
 #endif // #ifndef RENDERER_WAVEFRONT_RENDER_PASS_COMMON_H

@@ -813,14 +813,13 @@ void ReSTIRPTRenderPass::launch_initial_candidates_pass(HIPRTRenderData& render_
 	unsigned int shade_block_count = (path_capacity + KernelWorkgroupThreadCount - 1) / KernelWorkgroupThreadCount + material_family_count - 1;
 
 	// Every kernel of the initial candidates runs on the main stream
-	m_wavefront_common.prepare_main_stream_render_data(render_data);
+	m_wavefront_common.prepare_render_data(render_data);
 
-	m_wavefront_common.upload_main_stream_render_data(*m_kernels[RESTIR_PT_WAVEFRONT_SHADE_PRIMARY_KERNEL_ID], "RESTIR_PT_WAVEFRONT_SHADE_PRIMARY_RENDER_DATA",
-													  main_stream);
-	m_wavefront_common.upload_main_stream_render_data(*m_kernels[RESTIR_PT_WAVEFRONT_SHADE_KERNEL_ID], "RESTIR_PT_WAVEFRONT_SHADE_RENDER_DATA", main_stream);
-	m_wavefront_common.upload_main_stream_render_data(*m_kernels[RESTIR_PT_WAVEFRONT_TRACE_KERNEL_ID], "RESTIR_PT_WAVEFRONT_TRACE_RENDER_DATA", main_stream);
-	m_wavefront_common.upload_main_stream_render_data(*m_kernels[RESTIR_PT_WAVEFRONT_COMPLETE_KERNEL_ID], "RESTIR_PT_WAVEFRONT_COMPLETE_RENDER_DATA",
-													  main_stream);
+	m_wavefront_common.upload_render_data(*m_kernels[RESTIR_PT_WAVEFRONT_SHADE_PRIMARY_KERNEL_ID], "RESTIR_PT_WAVEFRONT_SHADE_PRIMARY_RENDER_DATA",
+										  main_stream);
+	m_wavefront_common.upload_render_data(*m_kernels[RESTIR_PT_WAVEFRONT_SHADE_KERNEL_ID], "RESTIR_PT_WAVEFRONT_SHADE_RENDER_DATA", main_stream);
+	m_wavefront_common.upload_render_data(*m_kernels[RESTIR_PT_WAVEFRONT_TRACE_KERNEL_ID], "RESTIR_PT_WAVEFRONT_TRACE_RENDER_DATA", main_stream);
+	m_wavefront_common.upload_render_data(*m_kernels[RESTIR_PT_WAVEFRONT_COMPLETE_KERNEL_ID], "RESTIR_PT_WAVEFRONT_COMPLETE_RENDER_DATA", main_stream);
 
 	if (m_path_tree_count > 1)
 		copy_primary_material_family_queues_async(true, main_stream);
