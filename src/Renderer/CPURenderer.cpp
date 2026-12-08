@@ -31,7 +31,6 @@
 #include "Device/kernels/ReSTIR/SPMIS/ComputeOffsets.h"
 #include "Device/kernels/ReSTIR/SPMIS/CountCells.h"
 #include "Device/kernels/ReSTIR/SPMIS/ResetBuffers.h"
-#include "Device/kernels/ReSTIR/SPMIS/ResetCellsData.h"
 #include "Device/kernels/ReSTIR/SPMIS/Sort.h"
 
 #include "Device/kernels/ReSTIR/PG/Fitting.h"
@@ -1040,11 +1039,8 @@ void CPURenderer::ReSTIR_PT_pass()
 	configure_ReSTIR_PT_temporal_reuse_pass();
 	launch_ReSTIR_PT_temporal_reuse_pass();
 
-	for (int i = 0; i < m_render_data.render_settings.restir_pt_settings.spatial_pass.number_of_passes; i++)
-	{
-		configure_ReSTIR_PT_spatial_reuse_pass(i);
-		launch_ReSTIR_PT_spatial_reuse_pass();
-	}
+	configure_ReSTIR_PT_spatial_reuse_pass();
+	launch_ReSTIR_PT_spatial_reuse_pass();
 
 	configure_ReSTIR_PT_shading_pass();
 	launch_ReSTIR_PT_shading_pass();
@@ -1197,10 +1193,6 @@ void CPURenderer::launch_ReSTIR_PT_spmis_create_reuse_cells_pass(ReSTIRPTReservo
 		spmis_data.get_buffer<ReSTIRPTSPMISDataHostBuffers::RESTIR_PT_SPMIS_CELL_GLOBAL_OFFSET_COUNTER>().data();
 
 	unsigned int num_cells = m_resolution.x * m_resolution.y;
-	for (int i = 0; i < num_cells; i++)
-	{
-		ReSTIR_PT_SPMIS_ResetCellsData(m_render_data, num_cells, i);
-	}
 
 	unsigned int* all_pixels_hashes	   = spmis_data.get_buffer<ReSTIRPTSPMISDataHostBuffers::RESTIR_PT_SPMIS_ALL_PIXEL_HASHES>().data();
 	unsigned int* pixels_index_in_cell = spmis_data.get_buffer<ReSTIRPTSPMISDataHostBuffers::RESTIR_PT_SPMIS_ALL_PIXEL_INDEX_IN_CELL>().data();
@@ -1292,31 +1284,21 @@ void CPURenderer::launch_ReSTIR_PT_temporal_reuse_pass()
 	}
 }
 
-void CPURenderer::configure_ReSTIR_PT_spatial_reuse_pass(int spatial_pass_index)
+void CPURenderer::configure_ReSTIR_PT_spatial_reuse_pass()
 {
-	m_render_data.render_settings.restir_pt_settings.spatial_pass.spatial_pass_index = spatial_pass_index;
-
 	// The spatial reuse pass spatially reuse on the output of the temporal pass in the 'temporal buffer' and
 	// stores in the 'spatial buffer'
 
 	ReSTIRPTReservoir* input_reservoirs;
 	ReSTIRPTReservoir* output_reservoirs;
 
-	if (spatial_pass_index > 0)
-		// If this is the second spatial reuse pass or more, reading from the output of the previous pass
-		input_reservoirs = m_render_data.render_settings.restir_pt_settings.spatial_pass.output_reservoirs;
+	// Reading from the output of the temporal pass or the initial candidates depending on whether or not we have a temporal reuse pass at all
+	if (m_render_data.render_settings.restir_pt_settings.temporal_pass.do_temporal_reuse_pass)
+		// and we have a temporal reuse pass so we're going to read from the temporal reservoirs
+		input_reservoirs = m_render_data.render_settings.restir_pt_settings.temporal_pass.output_reservoirs;
 	else
-	{
-		// This is the first spatial reuse pass, reading from the output of the temporal pass
-		// or the initial candidates depending on whether or not we have a temporal reuse pass at all
-
-		if (m_render_data.render_settings.restir_pt_settings.temporal_pass.do_temporal_reuse_pass)
-			// and we have a temporal reuse pass so we're going to read from the temporal reservoirs
-			input_reservoirs = m_render_data.render_settings.restir_pt_settings.temporal_pass.output_reservoirs;
-		else
-			// and we do not have a temporal reuse pass so we're just going to read from the initial candidates
-			input_reservoirs = m_restir_pt_state.initial_candidates_reservoirs.data();
-	}
+		// and we do not have a temporal reuse pass so we're just going to read from the initial candidates
+		input_reservoirs = m_restir_pt_state.initial_candidates_reservoirs.data();
 
 	// Outputting to whichever reservoir we're not reading from to avoid race conditions
 	if (input_reservoirs == m_restir_pt_state.temporal_reservoirs.data())

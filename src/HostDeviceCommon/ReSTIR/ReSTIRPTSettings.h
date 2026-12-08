@@ -62,11 +62,6 @@ struct ReSTIRPTSpatialPassSettings
 {
 	bool do_spatial_reuse_pass;
 
-	// What spatial pass are we currently performing?
-	// Takes values in [0, number_of_passes - 1]
-	int spatial_pass_index;
-	// How many spatial reuse pass to perform
-	int number_of_passes;
 	// The radius within which neighbor are going to be reused spatially
 	int reuse_radius;
 	// if true, the reuse radius will automatically be adjusted based on the render resolution
@@ -144,8 +139,6 @@ struct ReSTIRPTSettings
 
 		spatial_pass.do_spatial_reuse_pass = true;
 
-		spatial_pass.spatial_pass_index	  = 0;
-		spatial_pass.number_of_passes	  = 1;
 		spatial_pass.reuse_radius		  = 20;
 		spatial_pass.reuse_neighbor_count = 5;
 
@@ -257,15 +250,15 @@ struct ReSTIRPTSettings
 	 * The union domain reuse needs:
 	 *	- its setting enabled
 	 *	- the non-defensive stochastic pairwise MIS weights type (the group-wise MIS weights replace them, there is no defensive version)
-	 *	- no temporal reuse and a single spatial reuse pass: the group-wise MIS weights are an exact partition of unity only when all the input
-	 *	  reservoirs have the same confidence, which is the case for the initial candidates reservoirs (confidence 1)
+	 *	- no temporal reuse: the group-wise MIS weights are an exact partition of unity only when all the input reservoirs have the same confidence,
+	 *	  which is the case for the initial candidates reservoirs (confidence 1)
 	 *
 	 * Prefer using this function rather than checking 'spmis_settings.union_domain.do_union_domain_reuse' directly
 	 */
 	HIPRT_HOST_DEVICE bool do_spmis_union_domain_reuse(int restir_pt_mis_weights_type) const
 	{
 		return spmis_settings.union_domain.do_union_domain_reuse && restir_pt_mis_weights_type == RESTIR_PT_MIS_WEIGHTS_TYPE_STOCHASTIC_PAIRWISE_MIS &&
-			   !temporal_pass.do_temporal_reuse_pass && spatial_pass.number_of_passes == 1;
+			   !temporal_pass.do_temporal_reuse_pass;
 	}
 
 private:

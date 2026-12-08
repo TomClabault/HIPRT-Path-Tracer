@@ -77,7 +77,7 @@ public:
 
 	void configure_ReSTIR_PT_initial_candidates_pass();
 	void configure_ReSTIR_PT_temporal_reuse_pass();
-	void configure_ReSTIR_PT_spatial_reuse_pass(int spatial_reuse_pass_index);
+	void configure_ReSTIR_PT_spatial_reuse_pass();
 	void configure_ReSTIR_PT_shading_pass();
 
 	void launch_ReSTIR_PT_initial_candidates_pass();

@@ -45,7 +45,7 @@ inline ReSTIR_PT_SPMIS_ResetBuffers(HIPRTRenderData render_data, int index)
 	spmis_settings.cell_occupied[index]					   = 0;
 	spmis_settings.cell_alive_list[index]				   = HashGrid::UNDEFINED_CHECKSUM_OR_GRID_INDEX;
 
-	// Every counter of the cell build is emptied here: the first cell build after this reset does not launch ReSTIR_PT_SPMIS_ResetCellsData
+	// Every counter of the cell build is emptied here, for the cell build of the next sample
 	if (index == 0)
 		*spmis_settings.cell_global_offset_counter = 0;
 }

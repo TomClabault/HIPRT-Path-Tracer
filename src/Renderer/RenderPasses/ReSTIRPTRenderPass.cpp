@@ -32,7 +32,6 @@ const std::string ReSTIRPTRenderPass::RESTIR_PT_SPATIAL_REUSE_SPMIS_UNION_DOMAIN
 	"ReSTIR PT - Spatial reuse SPMIS Union Domain Shadow Split Resolve";
 const std::string ReSTIRPTRenderPass::RESTIR_PT_SHADING_KERNEL_ID					   = "ReSTIR PT - Shading";
 const std::string ReSTIRPTRenderPass::RESTIR_PT_SPMIS_RESET_BUFFERS_KERNEL_ID		   = "ReSTIR PT - SPMIS Reset Buffers";
-const std::string ReSTIRPTRenderPass::RESTIR_PT_SPMIS_RESET_CELLS_DATA_KERNEL_ID	   = "ReSTIR PT - SPMIS Reset Cells Data";
 const std::string ReSTIRPTRenderPass::RESTIR_PT_SPMIS_COUNT_CELLS_KERNEL_ID			   = "ReSTIR PT - SPMIS Count Cells";
 const std::string ReSTIRPTRenderPass::RESTIR_PT_SPMIS_COMPUTE_OFFSETS_KERNEL_ID		   = "ReSTIR PT - SPMIS Compute Offsets";
 const std::string ReSTIRPTRenderPass::RESTIR_PT_SPMIS_SORT_KERNEL_ID				   = "ReSTIR PT - SPMIS Sort";
@@ -66,7 +65,6 @@ const std::unordered_map<std::string, std::string> ReSTIRPTRenderPass::KERNEL_FU
 	{ RESTIR_PT_SPATIAL_REUSE_SPMIS_UNION_DOMAIN_SHADOW_SPLIT_RESOLVE_KERNEL_ID, "ReSTIR_PT_SpatialReuseSPMISUnionDomainShadowSplitResolve" },
 	{ RESTIR_PT_SHADING_KERNEL_ID, "ReSTIR_PT_Shading" },
 	{ RESTIR_PT_SPMIS_RESET_BUFFERS_KERNEL_ID, "ReSTIR_PT_SPMIS_ResetBuffers" },
-	{ RESTIR_PT_SPMIS_RESET_CELLS_DATA_KERNEL_ID, "ReSTIR_PT_SPMIS_ResetCellsData" },
 	{ RESTIR_PT_SPMIS_COUNT_CELLS_KERNEL_ID, "ReSTIR_PT_SPMIS_CountCells" },
 	{ RESTIR_PT_SPMIS_COMPUTE_OFFSETS_KERNEL_ID, "ReSTIR_PT_SPMIS_ComputeOffsets" },
 	{ RESTIR_PT_SPMIS_SORT_KERNEL_ID, "ReSTIR_PT_SPMIS_Sort" },
@@ -99,7 +97,6 @@ const std::unordered_map<std::string, std::string> ReSTIRPTRenderPass::KERNEL_FI
 	  DEVICE_KERNELS_DIRECTORY "/ReSTIR/PT/SpatialReuseSPMISUnionDomainShadowSplitResolve.h" },
 	{ RESTIR_PT_SHADING_KERNEL_ID, DEVICE_KERNELS_DIRECTORY "/ReSTIR/PT/Shading.h" },
 	{ RESTIR_PT_SPMIS_RESET_BUFFERS_KERNEL_ID, DEVICE_KERNELS_DIRECTORY "/ReSTIR/SPMIS/ResetBuffers.h" },
-	{ RESTIR_PT_SPMIS_RESET_CELLS_DATA_KERNEL_ID, DEVICE_KERNELS_DIRECTORY "/ReSTIR/SPMIS/ResetCellsData.h" },
 	{ RESTIR_PT_SPMIS_COUNT_CELLS_KERNEL_ID, DEVICE_KERNELS_DIRECTORY "/ReSTIR/SPMIS/CountCells.h" },
 	{ RESTIR_PT_SPMIS_COMPUTE_OFFSETS_KERNEL_ID, DEVICE_KERNELS_DIRECTORY "/ReSTIR/SPMIS/ComputeOffsets.h" },
 	{ RESTIR_PT_SPMIS_SORT_KERNEL_ID, DEVICE_KERNELS_DIRECTORY "/ReSTIR/SPMIS/Sort.h" },
@@ -296,14 +293,6 @@ ReSTIRPTRenderPass::ReSTIRPTRenderPass(GPURenderer* renderer, std::shared_ptr<GP
 		ReSTIRPTRenderPass::KERNEL_FUNCTION_NAMES.at(ReSTIRPTRenderPass::RESTIR_PT_SPMIS_RESET_BUFFERS_KERNEL_ID));
 	m_kernels[ReSTIRPTRenderPass::RESTIR_PT_SPMIS_RESET_BUFFERS_KERNEL_ID]->synchronize_options_with(m_compiler_options);
 
-	m_kernels[ReSTIRPTRenderPass::RESTIR_PT_SPMIS_RESET_CELLS_DATA_KERNEL_ID] =
-		std::make_shared<GPUKernel>(this->get_name() + "::" + ReSTIRPTRenderPass::RESTIR_PT_SPMIS_RESET_CELLS_DATA_KERNEL_ID);
-	m_kernels[ReSTIRPTRenderPass::RESTIR_PT_SPMIS_RESET_CELLS_DATA_KERNEL_ID]->set_kernel_file_path(
-		ReSTIRPTRenderPass::KERNEL_FILES.at(ReSTIRPTRenderPass::RESTIR_PT_SPMIS_RESET_CELLS_DATA_KERNEL_ID));
-	m_kernels[ReSTIRPTRenderPass::RESTIR_PT_SPMIS_RESET_CELLS_DATA_KERNEL_ID]->set_kernel_function_name(
-		ReSTIRPTRenderPass::KERNEL_FUNCTION_NAMES.at(ReSTIRPTRenderPass::RESTIR_PT_SPMIS_RESET_CELLS_DATA_KERNEL_ID));
-	m_kernels[ReSTIRPTRenderPass::RESTIR_PT_SPMIS_RESET_CELLS_DATA_KERNEL_ID]->synchronize_options_with(m_compiler_options);
-
 	m_kernels[ReSTIRPTRenderPass::RESTIR_PT_SPMIS_COUNT_CELLS_KERNEL_ID] =
 		std::make_shared<GPUKernel>(this->get_name() + "::" + ReSTIRPTRenderPass::RESTIR_PT_SPMIS_COUNT_CELLS_KERNEL_ID);
 	m_kernels[ReSTIRPTRenderPass::RESTIR_PT_SPMIS_COUNT_CELLS_KERNEL_ID]->set_kernel_file_path(
@@ -498,7 +487,6 @@ bool ReSTIRPTRenderPass::pre_render_compilation_check(std::shared_ptr<HIPRTOroch
 			m_kernels[ReSTIRPTRenderPass::RESTIR_PT_SPATIAL_REUSE_SPMIS_UNION_DOMAIN_SHADOW_SPLIT_RESOLVE_KERNEL_ID]->compile(hiprt_orochi_ctx, func_name_sets,
 																															  use_cache, silent);
 			m_kernels[ReSTIRPTRenderPass::RESTIR_PT_SPMIS_RESET_BUFFERS_KERNEL_ID]->compile(hiprt_orochi_ctx, func_name_sets, use_cache, silent);
-			m_kernels[ReSTIRPTRenderPass::RESTIR_PT_SPMIS_RESET_CELLS_DATA_KERNEL_ID]->compile(hiprt_orochi_ctx, func_name_sets, use_cache, silent);
 			m_kernels[ReSTIRPTRenderPass::RESTIR_PT_SPMIS_COUNT_CELLS_KERNEL_ID]->compile(hiprt_orochi_ctx, func_name_sets, use_cache, silent);
 			m_kernels[ReSTIRPTRenderPass::RESTIR_PT_SPMIS_COMPUTE_OFFSETS_KERNEL_ID]->compile(hiprt_orochi_ctx, func_name_sets, use_cache, silent);
 			m_kernels[ReSTIRPTRenderPass::RESTIR_PT_SPMIS_SORT_KERNEL_ID]->compile(hiprt_orochi_ctx, func_name_sets, use_cache, silent);
@@ -890,21 +878,19 @@ void ReSTIRPTRenderPass::launch_initial_candidates_pass(HIPRTRenderData& render_
 
 void ReSTIRPTRenderPass::launch_spmis_create_reuse_cells_pass(HIPRTRenderData& render_data,
 															  GPUKernelCompilerOptions& compiler_options,
-															  ReSTIRPTReservoir* input_reservoirs,
-															  bool reset_cells_data)
+															  ReSTIRPTReservoir* input_reservoirs)
 {
 	// The primary cells compute their variance at the first frame of a render only
 	bool compute_cell_variance_next_frame = false;
 
-	launch_spmis_create_reuse_cells_pass(render_data, compiler_options, input_reservoirs, m_spmis_data, compute_cell_variance_next_frame, reset_cells_data);
+	launch_spmis_create_reuse_cells_pass(render_data, compiler_options, input_reservoirs, m_spmis_data, compute_cell_variance_next_frame);
 }
 
 void ReSTIRPTRenderPass::launch_spmis_create_reuse_cells_pass(HIPRTRenderData& render_data,
 															  GPUKernelCompilerOptions& compiler_options,
 															  ReSTIRPTReservoir* input_reservoirs,
 															  ReSTIRPTSPMISDataHost<OrochiBuffer>& spmis_data,
-															  bool& compute_cell_variance_next_frame,
-															  bool reset_cells_data)
+															  bool& compute_cell_variance_next_frame)
 {
 	if (compiler_options.get_macro_value(GPUKernelCompilerOptions::RESTIR_PT_MIS_WEIGHTS_TYPE) != RESTIR_PT_MIS_WEIGHTS_TYPE_STOCHASTIC_PAIRWISE_MIS &&
 		compiler_options.get_macro_value(GPUKernelCompilerOptions::RESTIR_PT_MIS_WEIGHTS_TYPE) != RESTIR_PT_MIS_WEIGHTS_TYPE_STOCHASTIC_PAIRWISE_MIS_DEFENSIVE)
@@ -914,14 +900,6 @@ void ReSTIRPTRenderPass::launch_spmis_create_reuse_cells_pass(HIPRTRenderData& r
 	const ReSTIRPTSPMISSettings& spmis_settings = render_data.render_settings.restir_pt_settings.spmis_settings;
 
 	unsigned int num_cells = spmis_settings.pixel_hashes_count;
-
-	if (reset_cells_data)
-	{
-		upload_render_data(ReSTIRPTRenderPass::RESTIR_PT_SPMIS_RESET_CELLS_DATA_KERNEL_ID, render_data);
-		void* reset_counters_launch_args[] = { &num_cells };
-		m_kernels[ReSTIRPTRenderPass::RESTIR_PT_SPMIS_RESET_CELLS_DATA_KERNEL_ID]->launch_asynchronous(
-			KernelBlockWidthHeight, 1, num_cells, 1, reset_counters_launch_args, m_renderer->get_main_stream());
-	}
 
 	unsigned short int* cell_counters = spmis_data.m_spmis_data.get_buffer<ReSTIRPTSPMISDataHostBuffers::RESTIR_PT_SPMIS_CELL_COUNTERS>().get_device_pointer();
 	unsigned short int* cell_non_zero_reservoir_counters =
@@ -1110,31 +1088,21 @@ void ReSTIRPTRenderPass::launch_temporal_reuse_pass(HIPRTRenderData& render_data
 	}
 }
 
-void ReSTIRPTRenderPass::configure_spatial_reuse_pass(HIPRTRenderData& render_data, int spatial_pass_index)
+void ReSTIRPTRenderPass::configure_spatial_reuse_pass(HIPRTRenderData& render_data)
 {
-	render_data.render_settings.restir_pt_settings.spatial_pass.spatial_pass_index = spatial_pass_index;
-
 	// The spatial reuse pass spatially reuse on the output of the temporal pass in the 'temporal buffer' and
 	// stores in the 'spatial buffer'
 
 	ReSTIRPTReservoir* input_reservoirs;
 	ReSTIRPTReservoir* output_reservoirs;
 
-	if (spatial_pass_index > 0)
-		// If this is the second spatial reuse pass or more, reading from the output of the previous pass
-		input_reservoirs = render_data.render_settings.restir_pt_settings.spatial_pass.output_reservoirs;
+	// Reading from the output of the temporal pass or the initial candidates depending on whether or not we have a temporal reuse pass at all
+	if (render_data.render_settings.restir_pt_settings.temporal_pass.do_temporal_reuse_pass)
+		// and we have a temporal reuse pass so we're going to read from the temporal reservoirs
+		input_reservoirs = render_data.render_settings.restir_pt_settings.temporal_pass.output_reservoirs;
 	else
-	{
-		// This is the first spatial reuse pass, reading from the output of the temporal pass
-		// or the initial candidates depending on whether or not we have a temporal reuse pass at all
-
-		if (render_data.render_settings.restir_pt_settings.temporal_pass.do_temporal_reuse_pass)
-			// and we have a temporal reuse pass so we're going to read from the temporal reservoirs
-			input_reservoirs = render_data.render_settings.restir_pt_settings.temporal_pass.output_reservoirs;
-		else
-			// and we do not have a temporal reuse pass so we're just going to read from the initial candidates
-			input_reservoirs = m_initial_candidates_buffer.get_device_pointer();
-	}
+		// and we do not have a temporal reuse pass so we're just going to read from the initial candidates
+		input_reservoirs = m_initial_candidates_buffer.get_device_pointer();
 
 	// Outputting to whichever reservoir we're not reading from to avoid race conditions
 	if (input_reservoirs == m_temporal_buffer.get_device_pointer())
@@ -1184,59 +1152,52 @@ void ReSTIRPTRenderPass::launch_spatial_reuse_pass(HIPRTRenderData& render_data,
 
 		return;
 
-	for (int pass_index = 0; pass_index < render_data.render_settings.restir_pt_settings.spatial_pass.number_of_passes; pass_index++)
+	configure_spatial_reuse_pass(render_data);
+
+	if (compiler_options.get_macro_value(GPUKernelCompilerOptions::RESTIR_PT_MIS_WEIGHTS_TYPE) == RESTIR_PT_MIS_WEIGHTS_TYPE_STOCHASTIC_PAIRWISE_MIS ||
+		compiler_options.get_macro_value(GPUKernelCompilerOptions::RESTIR_PT_MIS_WEIGHTS_TYPE) == RESTIR_PT_MIS_WEIGHTS_TYPE_STOCHASTIC_PAIRWISE_MIS_DEFENSIVE)
 	{
-		configure_spatial_reuse_pass(render_data, pass_index);
+		// Glossy replay shift: the lobe-class split of the input, before the delta replay split and the cell build
+		bool glossy_replay = glossy_replay_active(render_data, compiler_options);
+		if (glossy_replay)
+			launch_glossy_replay_split_pass(render_data);
 
-		if (compiler_options.get_macro_value(GPUKernelCompilerOptions::RESTIR_PT_MIS_WEIGHTS_TYPE) == RESTIR_PT_MIS_WEIGHTS_TYPE_STOCHASTIC_PAIRWISE_MIS ||
-			compiler_options.get_macro_value(GPUKernelCompilerOptions::RESTIR_PT_MIS_WEIGHTS_TYPE) ==
-				RESTIR_PT_MIS_WEIGHTS_TYPE_STOCHASTIC_PAIRWISE_MIS_DEFENSIVE)
+		// Delta replay shift: the mirror G-buffers and the lobe-class split of the input, before the cell build reads the input
+		bool delta_replay = delta_replay_active(render_data, compiler_options);
+		if (delta_replay)
+			launch_delta_replay_mirror_passes(render_data);
+
+		// The cells were emptied by the ReSTIR_PT_SPMIS_ResetBuffers at the end of the last sample
+		launch_spmis_create_reuse_cells_pass(render_data, compiler_options, render_data.render_settings.restir_pt_settings.spatial_pass.input_reservoirs);
+
+		// The union domain reuse and the legacy single reuse cell path are separate kernels: each one only carries the code of its own path
+		if (use_spmis_union_domain_kernels(render_data, compiler_options))
 		{
-			// Glossy replay shift: the lobe-class split of the input, before the delta replay split and the cell build
-			bool glossy_replay = glossy_replay_active(render_data, compiler_options);
-			if (glossy_replay)
-				launch_glossy_replay_split_pass(render_data);
+			launch_spmis_union_domain_shadow_split_kernels(render_data);
 
-			// Delta replay shift: the mirror G-buffers and the lobe-class split of the input, before the cell build reads the input
-			bool delta_replay = delta_replay_active(render_data, compiler_options);
+			// Delta replay shift: the same reuse on the mirror G-buffer of every level, with the delta classes of the samples
 			if (delta_replay)
-				launch_delta_replay_mirror_passes(render_data);
+				launch_delta_replay_level_passes(render_data, compiler_options);
 
-			// The cells were emptied by the ReSTIR_PT_SPMIS_ResetBuffers at the end of the last sample: only the cell builds of the later spatial passes
-			// empty the counts of the cell build before them
-			bool reset_cells_data = pass_index > 0;
-			launch_spmis_create_reuse_cells_pass(render_data, compiler_options, render_data.render_settings.restir_pt_settings.spatial_pass.input_reservoirs,
-												 reset_cells_data);
-
-			// The union domain reuse and the legacy single reuse cell path are separate kernels: each one only carries the code of its own path
-			if (use_spmis_union_domain_kernels(render_data, compiler_options))
-			{
-				launch_spmis_union_domain_shadow_split_kernels(render_data);
-
-				// Delta replay shift: the same reuse on the mirror G-buffer of every level, with the delta classes of the samples
-				if (delta_replay)
-					launch_delta_replay_level_passes(render_data, compiler_options);
-
-				// Glossy replay shift: the reuse of the glossy class
-				if (glossy_replay)
-					launch_glossy_replay_reuse_passes(render_data);
-			}
-			else
-			{
-				upload_render_data(ReSTIRPTRenderPass::RESTIR_PT_SPATIAL_REUSE_SPMIS_KERNEL_ID, render_data);
-
-				m_kernels[ReSTIRPTRenderPass::RESTIR_PT_SPATIAL_REUSE_SPMIS_KERNEL_ID]->launch_asynchronous(
-					KernelBlockWidthHeight, KernelBlockWidthHeight, m_renderer->m_render_resolution.x, m_renderer->m_render_resolution.y, nullptr,
-					m_renderer->get_main_stream());
-			}
+			// Glossy replay shift: the reuse of the glossy class
+			if (glossy_replay)
+				launch_glossy_replay_reuse_passes(render_data);
 		}
 		else
 		{
-			upload_render_data(ReSTIRPTRenderPass::RESTIR_PT_SPATIAL_REUSE_KERNEL_ID, render_data);
-			m_kernels[ReSTIRPTRenderPass::RESTIR_PT_SPATIAL_REUSE_KERNEL_ID]->launch_asynchronous(
+			upload_render_data(ReSTIRPTRenderPass::RESTIR_PT_SPATIAL_REUSE_SPMIS_KERNEL_ID, render_data);
+
+			m_kernels[ReSTIRPTRenderPass::RESTIR_PT_SPATIAL_REUSE_SPMIS_KERNEL_ID]->launch_asynchronous(
 				KernelBlockWidthHeight, KernelBlockWidthHeight, m_renderer->m_render_resolution.x, m_renderer->m_render_resolution.y, nullptr,
 				m_renderer->get_main_stream());
 		}
+	}
+	else
+	{
+		upload_render_data(ReSTIRPTRenderPass::RESTIR_PT_SPATIAL_REUSE_KERNEL_ID, render_data);
+		m_kernels[ReSTIRPTRenderPass::RESTIR_PT_SPATIAL_REUSE_KERNEL_ID]->launch_asynchronous(
+			KernelBlockWidthHeight, KernelBlockWidthHeight, m_renderer->m_render_resolution.x, m_renderer->m_render_resolution.y, nullptr,
+			m_renderer->get_main_stream());
 	}
 }
 
@@ -1317,7 +1278,7 @@ void ReSTIRPTRenderPass::upload_render_data(const std::string& kernel_id, HIPRTR
 {
 	// Each upload uses the next host pinned slot of the ring. The asynchronous copy reads the slot when it executes on the GPU: the slot is only
 	// rewritten once the copy that last read it has completed, otherwise a kernel could receive the render data of a later upload of the frame
-	// (the temporal and spatial passes change their input/output reservoirs and the spatial pass index between uploads)
+	// (the temporal and spatial passes change their input/output reservoirs between uploads)
 	unsigned int slot_index		   = m_next_render_data_upload_slot;
 	m_next_render_data_upload_slot = (m_next_render_data_upload_slot + 1) % ReSTIRPTRenderPass::RENDER_DATA_UPLOAD_SLOT_COUNT;
 
@@ -1330,7 +1291,6 @@ void ReSTIRPTRenderPass::upload_render_data(const std::string& kernel_id, HIPRTR
 	*host_pinned_render_data				 = render_data;
 
 	std::string render_data_global_name = kernel_id == ReSTIRPTRenderPass::RESTIR_PT_SPMIS_RESET_BUFFERS_KERNEL_ID ||
-												  kernel_id == ReSTIRPTRenderPass::RESTIR_PT_SPMIS_RESET_CELLS_DATA_KERNEL_ID ||
 												  kernel_id == ReSTIRPTRenderPass::RESTIR_PT_SPMIS_BUILD_NEIGHBOR_RECORDS_KERNEL_ID
 											  ? "RESTIR_PT_SPMIS_RENDER_DATA"
 											  : "RESTIR_PT_RENDER_DATA";

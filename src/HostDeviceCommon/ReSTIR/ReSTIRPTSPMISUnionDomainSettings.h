@@ -17,7 +17,7 @@
  *	- the MIS weights are stochastic group-wise MIS weights (generalization of the stochastic pairwise MIS weights, see SpatialGroupwiseMISWeight.h)
  *
  * Only used when ReSTIRPTSettings::do_spmis_union_domain_reuse() returns true: the group-wise MIS weights are only an exact partition of unity when all
- * the input reservoirs have the same confidence, which requires no temporal reuse and a single spatial reuse pass. The legacy SPMIS spatial reuse runs
+ * the input reservoirs have the same confidence, which requires no temporal reuse. The legacy SPMIS spatial reuse runs
  * otherwise
  */
 struct ReSTIRPTSPMISUnionDomainSettings

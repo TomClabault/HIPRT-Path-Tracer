@@ -102,7 +102,6 @@ public:
 	static const std::string RESTIR_PT_SPATIAL_REUSE_SPMIS_UNION_DOMAIN_SHADOW_SPLIT_RESOLVE_KERNEL_ID;
 	static const std::string RESTIR_PT_SHADING_KERNEL_ID;
 	static const std::string RESTIR_PT_SPMIS_RESET_BUFFERS_KERNEL_ID;
-	static const std::string RESTIR_PT_SPMIS_RESET_CELLS_DATA_KERNEL_ID;
 	static const std::string RESTIR_PT_SPMIS_COUNT_CELLS_KERNEL_ID;
 	static const std::string RESTIR_PT_SPMIS_COMPUTE_OFFSETS_KERNEL_ID;
 	static const std::string RESTIR_PT_SPMIS_SORT_KERNEL_ID;
@@ -193,23 +192,18 @@ public:
 
 	void configure_initial_candidates_pass(HIPRTRenderData& render_data);
 	void launch_initial_candidates_pass(HIPRTRenderData& render_data);
-	void launch_spmis_create_reuse_cells_pass(HIPRTRenderData& render_data,
-											  GPUKernelCompilerOptions& compiler_options,
-											  ReSTIRPTReservoir* input_reservoirs,
-											  bool reset_cells_data);
+	void launch_spmis_create_reuse_cells_pass(HIPRTRenderData& render_data, GPUKernelCompilerOptions& compiler_options, ReSTIRPTReservoir* input_reservoirs);
 	/**
 	 * The cell build of the SPMIS cells 'spmis_data' (the primary ones, or those of a level of the delta replay shift). 'compute_cell_variance_next_frame'
 	 * forces the cell variance computation of the first frame that uses these cells and is reset once done.
 	 *
-	 * 'reset_cells_data' empties the counts, offsets and sorted pixels of the cells first. It is only needed when a cell build already ran on these
-	 * cells since the last ReSTIR_PT_SPMIS_ResetBuffers, which empties them too
+	 * The counts, offsets and sorted pixels of the cells must have been emptied by ReSTIR_PT_SPMIS_ResetBuffers since the last cell build on these cells
 	 */
 	void launch_spmis_create_reuse_cells_pass(HIPRTRenderData& render_data,
 											  GPUKernelCompilerOptions& compiler_options,
 											  ReSTIRPTReservoir* input_reservoirs,
 											  ReSTIRPTSPMISDataHost<OrochiBuffer>& spmis_data,
-											  bool& compute_cell_variance_next_frame,
-											  bool reset_cells_data);
+											  bool& compute_cell_variance_next_frame);
 	void resize_cdf_luts_buffer(HIPRTRenderData& render_data, unsigned int cell_alive_count);
 	/**
 	 * Number of blocks of 'block_size' threads of the SPMIS cell kernel 'kernel_id' (build CDFs, cells variance, build alias tables): enough to fill the GPU
@@ -218,7 +212,7 @@ public:
 	unsigned int get_spmis_cell_kernel_block_count(const std::string& kernel_id, unsigned int block_size, unsigned int num_cells);
 	void configure_temporal_reuse_pass(HIPRTRenderData& render_data);
 	void launch_temporal_reuse_pass(HIPRTRenderData& render_data);
-	void configure_spatial_reuse_pass(HIPRTRenderData& render_data, int spatial_pass_index);
+	void configure_spatial_reuse_pass(HIPRTRenderData& render_data);
 	/**
 	 * Returns true if the spatial reuse of this frame runs the kernels of the SPMIS union domain reuse (see SpatialSPMISUnionDomainShadowSplit.h) instead
 	 * of the legacy SPMIS spatial reuse kernel (RESTIR_PT_SPATIAL_REUSE_SPMIS_KERNEL_ID): ReSTIRPTSettings::do_spmis_union_domain_reuse() is true and the

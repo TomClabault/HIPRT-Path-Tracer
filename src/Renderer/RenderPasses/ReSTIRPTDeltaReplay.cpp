@@ -220,10 +220,9 @@ void ReSTIRPTRenderPass::launch_delta_replay_level_passes(HIPRTRenderData& rende
 		ReSTIRPTDeltaReplayLevelBuffers& level_buffers = m_delta_replay_levels[level - 1];
 		HIPRTRenderData level_render_data			   = get_delta_replay_level_render_data(render_data, level);
 
-		// The cells of the level are emptied by the ReSTIR_PT_SPMIS_ResetBuffers before the mirror pass of the level, in every spatial pass
-		bool reset_cells_data = false;
+		// The cells of the level are emptied by the ReSTIR_PT_SPMIS_ResetBuffers before the mirror pass of the level
 		launch_spmis_create_reuse_cells_pass(level_render_data, compiler_options, level_buffers.input_reservoirs.get_device_pointer(), level_buffers.spmis_data,
-											 level_buffers.compute_cell_variance_next_frame, reset_cells_data);
+											 level_buffers.compute_cell_variance_next_frame);
 		launch_spmis_union_domain_shadow_split_kernels(level_render_data);
 	}
 }

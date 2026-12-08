@@ -3506,14 +3506,6 @@ void ImGuiSettingsWindow::draw_ReSTIR_PT_spatial_reuse_panel()
 
 				ImGui::Dummy(ImVec2(0.0f, 20.0f));
 
-				if (ImGui::SliderInt("Spatial reuse pass count", &restir_pt_spatial_pass_settings.number_of_passes, 1, 8))
-				{
-					// Clamping
-					restir_pt_spatial_pass_settings.number_of_passes = std::max(1, restir_pt_spatial_pass_settings.number_of_passes);
-
-					m_render_window->set_render_dirty(true);
-				}
-
 				bool using_spmis_union_domain_reuse = compute_ReSTIR_PT_using_SPMIS_union_domain_boolean();
 				ImGui::BeginDisabled(using_spmis_union_domain_reuse);
 
@@ -3766,8 +3758,8 @@ void ImGuiSettingsWindow::draw_ReSTIR_PT_SPMIS_settings_panel()
 		ImGuiRenderer::show_help_marker(
 			"Reuses from the union of up to 4 cells found by the neighbor cell search instead of a single cell. The neighbors are drawn approximately "
 			"proportionally to their visibility-free contribution at the center pixel, then chosen among the visible candidates of one pool. The MIS "
-			"weights are stochastic group-wise MIS weights.\n\nOnly used with the non-defensive stochastic pairwise MIS weights, without temporal reuse and "
-			"with a single spatial reuse pass: the settings below are not used otherwise.");
+			"weights are stochastic group-wise MIS weights.\n\nOnly used with the non-defensive stochastic pairwise MIS weights and without temporal "
+			"reuse: the settings below are not used otherwise.");
 
 		if (union_domain_settings.do_union_domain_reuse && !using_union_domain_reuse)
 		{
@@ -3779,8 +3771,6 @@ void ImGuiSettingsWindow::draw_ReSTIR_PT_SPMIS_settings_panel()
 				ImGui::TextWrapped("Inactive: needs the non-defensive stochastic pairwise MIS weights.");
 			else if (render_settings.restir_pt_settings.temporal_pass.do_temporal_reuse_pass)
 				ImGui::TextWrapped("Inactive: needs the temporal reuse pass to be disabled.");
-			else if (render_settings.restir_pt_settings.spatial_pass.number_of_passes != 1)
-				ImGui::TextWrapped("Inactive: needs a single spatial reuse pass.");
 		}
 
 		ImGui::BeginDisabled(!using_union_domain_reuse);
