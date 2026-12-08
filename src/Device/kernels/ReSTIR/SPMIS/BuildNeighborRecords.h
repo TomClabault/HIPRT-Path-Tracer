@@ -31,7 +31,9 @@ extern "C"
 {
 	HIPRT_DEVICE __constant__ unsigned char RESTIR_PT_SPMIS_RENDER_DATA[sizeof(HIPRTRenderData)];
 }
-GLOBAL_KERNEL_SIGNATURE(void) __launch_bounds__(64) ReSTIR_PT_SPMIS_BuildNeighborRecords()
+// The kernel does not declare the 64 threads of its blocks with __launch_bounds__(64): declared, they let the compiler use more than the 192 VGPRs
+// of a 1024-thread block, and the kernel then runs at fewer than the 8 waves per SIMD of 192 VGPRs, with which it is faster
+GLOBAL_KERNEL_SIGNATURE(void) ReSTIR_PT_SPMIS_BuildNeighborRecords()
 #else  // #ifdef __KERNELCC__
 GLOBAL_KERNEL_SIGNATURE(void) inline ReSTIR_PT_SPMIS_BuildNeighborRecords(HIPRTRenderData render_data, unsigned int pixel_index)
 #endif // #ifdef __KERNELCC__
@@ -117,17 +119,21 @@ GLOBAL_KERNEL_SIGNATURE(void) inline ReSTIR_PT_SPMIS_BuildNeighborRecords(HIPRTR
 	unsigned int record_slot = spmis_settings.cell_offsets[cell_index] + spmis_settings.all_pixels_index_in_cell[pixel_index];
 	float* record			 = spmis_settings.union_domain.neighbor_records + record_slot * RESTIR_PT_SPMIS_UNION_DOMAIN_NEIGHBOR_RECORD_FLOAT_COUNT;
 
-	record[0] = reservoir.sample.rc_vertex.x;
-	record[1] = reservoir.sample.rc_vertex.y;
-	record[2] = reservoir.sample.rc_vertex.z;
+	// Every field of the reservoir that the record needs is read before the first store to the record: a store through the record pointer may
+	// alias the reservoir, whose fields read after it would be loaded again
+	float3_t record_rc_vertex = reservoir.sample.rc_vertex;
 	// The padding byte of the packed normal marks an envmap path, which has no normal
-	record[3] = spmis_neighbor_record_write_normal(reservoir.sample.rc_vertex_geometric_normal, reservoir.sample.is_envmap_path());
-	record[4] = 0.0f;
+	float record_normal = spmis_neighbor_record_write_normal(reservoir.sample.rc_vertex_geometric_normal, reservoir.sample.is_envmap_path());
 	// Negative for DI samples, see the backfacing light test of spmis_neighbor_record_target()
-	record[5] = !reservoir.sample.is_envmap_path() && reservoir.sample.di_sample ? -qk : qk;
+	float record_signed_qk		 = !reservoir.sample.is_envmap_path() && reservoir.sample.di_sample ? -qk : qk;
+	float record_target_function = reservoir.sample.target_function;
 	// Same importance as in the CDF of the cell (ReSTIR_PT_SPMIS_BuildCDFs)
-	record[6] = reservoir.confidence * reservoir.UCW * reservoir.sample.target_function;
-	record[7] = cell_confidence_sum * reservoir.sample.target_function;
+	float record_importance = reservoir.confidence * reservoir.UCW * record_target_function;
+
+	// The record is written with two 16-byte stores: the two float4 that the neighbor selection reads it as
+	float4_t* record_vectors = reinterpret_cast<float4_t*>(record);
+	record_vectors[0]		 = make_float4(record_rc_vertex.x, record_rc_vertex.y, record_rc_vertex.z, record_normal);
+	record_vectors[1]		 = make_float4(0.0f, record_signed_qk, record_importance, cell_confidence_sum * record_target_function);
 }
 
 #endif // #ifndef KERNELS_RESTIR_SPMIS_BUILD_NEIGHBOR_RECORDS_H
