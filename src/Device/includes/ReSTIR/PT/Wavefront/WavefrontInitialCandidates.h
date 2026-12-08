@@ -1230,6 +1230,7 @@ HIPRT_DEVICE void ReSTIR_PT_wavefront_complete_path(HIPRTRenderData& render_data
 	{
 		int material_index = render_data.buffers.material_indices[closest_hit_info.primitive_index];
 
+#if ReSTIR_PT_InitialPathTreesCount > 1
 		// The trace kernel does not classify the hits of the terminal rays: the classification cache does not hold this hit
 		ResolvedMaterialUserControlsCache resolved_user_controls;
 		PrincipledMaterialClassificationInputs classification_inputs =
@@ -1237,8 +1238,10 @@ HIPRT_DEVICE void ReSTIR_PT_wavefront_complete_path(HIPRTRenderData& render_data
 		SurfaceTransportMetadata surface_transport_metadata = load_surface_transport_metadata(render_data, material_index, classification_inputs);
 
 		// The wavelength of a dispersive hit is sampled here too, as at the shaded hits, so that the next path tree of the pixel continues from the
-		// same random numbers
+		// same random numbers. With a single path tree, no path of the pixel continues from the random numbers of this one, and the deferred
+		// candidate of a terminal hit only needs its emission: the hit is not classified
 		wavefront_initialize_secondary_hit_material(ray_payload, surface_transport_metadata, random_number_generator);
+#endif // #if ReSTIR_PT_InitialPathTreesCount > 1
 
 		EffectiveMaterialEmission current_hit_emission;
 		load_effective_emission(render_data, material_index, closest_hit_info.texcoords, current_hit_emission);
