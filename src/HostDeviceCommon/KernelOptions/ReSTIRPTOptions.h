@@ -207,8 +207,8 @@
 #define RESTIR_PT_SPMIS_UNION_DOMAIN_NEIGHBOR_RECORD_FLOAT_COUNT 8u
 // Number of floats of the alias table entry of a pixel slot of a cell (keep probability, alias index in the cell), see ReSTIR_PT_SPMIS_BuildAliasTables
 #define RESTIR_PT_SPMIS_UNION_DOMAIN_ALIAS_TABLE_FLOAT_COUNT 2u
-// Threads per block (one block per cell) of ReSTIR_PT_SPMIS_BuildAliasTables: they only load the importances, one thread builds the table
-#define RESTIR_PT_SPMIS_ALIAS_TABLE_BLOCK_SIZE 128u
+// Threads per block (one block per cell) of ReSTIR_PT_SPMIS_BuildAliasTables: one thread per entry of the largest cell
+#define RESTIR_PT_SPMIS_ALIAS_TABLE_BLOCK_SIZE 1024u
 // Per pixel in the union domain cache: the number of cached cells then one representative pixel per cell
 #define RESTIR_PT_SPMIS_UNION_DOMAIN_CACHE_STRIDE (1u + RESTIR_PT_SPMIS_UNION_DOMAIN_MAX_CELLS)
 // Measurement of the automatic switch of the neighbor budget (ReSTIRPTSPMISUnionDomainSettings::budget_switch_maximum_near_black_share): a lit pixel is

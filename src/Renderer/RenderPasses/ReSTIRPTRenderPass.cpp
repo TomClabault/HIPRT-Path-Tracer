@@ -958,8 +958,11 @@ void ReSTIRPTRenderPass::launch_spmis_create_reuse_cells_pass(HIPRTRenderData& r
 	// The cell kernels run one block per alive cell in a grid sized without the number of alive cells: their blocks loop over the cells.
 	// Always dispatching 1024 sized blocks for the build cdfs kernel, since the kernel is designed to handle that many threads per cell
 	unsigned int build_cdfs_block_count = get_spmis_cell_kernel_block_count(ReSTIRPTRenderPass::RESTIR_PT_SPMIS_BUILD_CDFS_KERNEL_ID, 1024, num_cells);
-	m_kernels[ReSTIRPTRenderPass::RESTIR_PT_SPMIS_BUILD_CDFS_KERNEL_ID]->launch_asynchronous(1024, 1, build_cdfs_block_count * 1024, 1, build_cdfs_launch_args,
-																							 m_renderer->get_main_stream());
+
+	// The union domain reuse only reads the sum of the importances of a cell from its CDF: the alias tables kernel computes and writes that sum itself
+	if (!union_domain_reuse)
+		m_kernels[ReSTIRPTRenderPass::RESTIR_PT_SPMIS_BUILD_CDFS_KERNEL_ID]->launch_asynchronous(1024, 1, build_cdfs_block_count * 1024, 1,
+																								 build_cdfs_launch_args, m_renderer->get_main_stream());
 
 	// Variance is only needed for the first frame to seed the cached cell search radius;
 	// subsequent frames reuse the cached cell index and never read cell_variance.
@@ -980,7 +983,8 @@ void ReSTIRPTRenderPass::launch_spmis_create_reuse_cells_pass(HIPRTRenderData& r
 
 	if (union_domain_reuse)
 	{
-		// Alias tables of the cells, same distributions as their CDFs built above. Blocks looping over the alive cells
+		// Alias tables of the cells, same distributions as the CDFs of the legacy reuse, and sum of the importances of each cell. Blocks looping over the
+		// alive cells
 		float* cell_alias_tables =
 			spmis_data.m_spmis_data.get_buffer<ReSTIRPTSPMISDataHostBuffers::RESTIR_PT_SPMIS_UNION_DOMAIN_CELL_ALIAS_TABLES>().get_device_pointer();
 		void* build_alias_tables_launch_args[]		= { &cell_non_zero_reservoir_counters,
