@@ -1219,8 +1219,9 @@ HIPRT_DEVICE void ReSTIR_PT_wavefront_complete_path(HIPRTRenderData& render_data
 	ReSTIRPTReservoirSample& restir_pt_initial_sample =
 		render_data.render_settings.restir_pt_settings.initial_candidates.initial_candidates_working_samples_buffer[pixel_index];
 
-	NEEDeferredMISContext nee_deferred_MIS_context;
-	wavefront_load_nee_deferred_mis_context(render_data, pixel_index, nee_deferred_MIS_context);
+	// The deferred MIS context of the path is read in place in its wavefront buffer: the completion only reads it, and only the fields that the
+	// deferred candidate of the path uses
+	NEEDeferredMISContext& nee_deferred_MIS_context = wavefront_nee_deferred_mis_context(render_data, pixel_index);
 
 	ColorRGB32F hit_emission = ColorRGB32F(0.0f);
 
