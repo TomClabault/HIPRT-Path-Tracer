@@ -351,7 +351,10 @@ extern "C"
 {
 	HIPRT_DEVICE __constant__ unsigned char RESTIR_PT_RENDER_DATA[sizeof(HIPRTRenderData)];
 }
-GLOBAL_KERNEL_SIGNATURE(void) ReSTIR_PT_SpatialReuseSPMISUnionDomainShadowSplitPrepare()
+GLOBAL_KERNEL_SIGNATURE(void)
+// The kernel is capped at 144 VGPRs (10 waves per SIMD): it runs faster with these waves and the registers that the cap spills than with more
+// registers at fewer waves per SIMD
+__launch_bounds__(64) __attribute__((amdgpu_num_vgpr(144))) ReSTIR_PT_SpatialReuseSPMISUnionDomainShadowSplitPrepare()
 #else  // #ifdef __KERNELCC__
 GLOBAL_KERNEL_SIGNATURE(void) inline ReSTIR_PT_SpatialReuseSPMISUnionDomainShadowSplitPrepare(HIPRTRenderData render_data, int x, int y)
 #endif // #ifdef __KERNELCC__
