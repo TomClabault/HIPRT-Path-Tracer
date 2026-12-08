@@ -794,14 +794,6 @@ HIPRT_DEVICE void ReSTIR_PT_wavefront_finalize_initial_candidates(HIPRTRenderDat
 		restir_pt_initial_reservoir_output->sample.target_function_bsdf_approximation_flags = target_function_bsdf_approximation_flags;
 	}
 
-#if ReSTIR_PT_MISWeightsType == RESTIR_PT_MIS_WEIGHTS_TYPE_STOCHASTIC_PAIRWISE_MIS ||                                                                          \
-	ReSTIR_PT_MISWeightsType == RESTIR_PT_MIS_WEIGHTS_TYPE_STOCHASTIC_PAIRWISE_MIS_DEFENSIVE
-	float3_t pixel_first_hit_point			  = render_data.g_buffer.primary_hit_position[pixel_index];
-	float3_t pixel_first_hit_geometric_normal = render_data.g_buffer.geometric_normals[pixel_index].unpack();
-	ReSTIR_PT_spmis_insert_pixel_hash(render_data, pixel_x, pixel_y, pixel_first_hit_point, pixel_first_hit_geometric_normal);
-#endif // #if ReSTIR_PT_MISWeightsType == RESTIR_PT_MIS_WEIGHTS_TYPE_STOCHASTIC_PAIRWISE_MIS || ReSTIR_PT_MISWeightsType ==
-	   // RESTIR_PT_MIS_WEIGHTS_TYPE_STOCHASTIC_PAIRWISE_MIS_DEFENSIVE
-
 	if (render_data.render_settings.restir_pt_settings.debug_view == ReSTIRPTDebugView::PT_SHADE_ONLY_INITIAL_CANDIDATES &&
 		ReSTIR_PT_DebugViewShadeOnlyInitialCandidatesEnabled)
 		ReSTIR_PT_wavefront_store_shade_only_initial_candidates_debug_color(render_data, pixel_index, restir_pt_initial_reservoir_output,
@@ -921,6 +913,15 @@ HIPRT_DEVICE void ReSTIR_PT_wavefront_shade_path(HIPRTRenderData& render_data,
 		closest_hit_info.primitive_index  = render_data.g_buffer.first_hit_prim_index[pixel_index];
 
 		ray.direction = -render_data.g_buffer.get_view_direction(render_data.current_camera.position, pixel_index);
+
+#if ReSTIR_PT_MISWeightsType == RESTIR_PT_MIS_WEIGHTS_TYPE_STOCHASTIC_PAIRWISE_MIS ||                                                                          \
+	ReSTIR_PT_MISWeightsType == RESTIR_PT_MIS_WEIGHTS_TYPE_STOCHASTIC_PAIRWISE_MIS_DEFENSIVE
+		// The SPMIS reuse cell of the pixel only depends on its primary hit, loaded just above: the pixel is inserted in the cells here, once, by its
+		// first path tree. An insertion where the path trees of the pixel end would load the primary hit from the G-buffer again
+		if (path_tree_index == 0)
+			ReSTIR_PT_spmis_insert_pixel_hash(render_data, x, y, closest_hit_info.inter_point, closest_hit_info.geometric_normal);
+#endif // #if ReSTIR_PT_MISWeightsType == RESTIR_PT_MIS_WEIGHTS_TYPE_STOCHASTIC_PAIRWISE_MIS || ReSTIR_PT_MISWeightsType ==
+	   // RESTIR_PT_MIS_WEIGHTS_TYPE_STOCHASTIC_PAIRWISE_MIS_DEFENSIVE
 
 		restir_pt_initial_sample			 = ReSTIRPTReservoirSample();
 		restir_pt_initial_sample.pixel_index = pixel_index;
