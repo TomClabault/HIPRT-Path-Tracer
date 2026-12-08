@@ -67,15 +67,24 @@ HIPRT_HOST_DEVICE HIPRT_FORCEINLINE float ReSTIR_PT_evaluate_target_function_bsd
 	return (visible_point_throughput * sample_point_throughput * sample.rc_vertex_incident_radiance).luminance();
 }
 
+// Inlining attribute of ReSTIR_PT_evaluate_target_function() below, left to the compiler by default. A kernel chooses it by defining
+// RESTIR_PT_TARGET_FUNCTION_INLINING before it includes this file.
+//
+// Called out of line, the function receives the sample and the surface by reference: the caller keeps both in scratch memory, written before the
+// call and read back inside it. HIPRT_FORCEINLINE avoids that traffic in a kernel that evaluates the target function once
+#ifndef RESTIR_PT_TARGET_FUNCTION_INLINING
+#define RESTIR_PT_TARGET_FUNCTION_INLINING
+#endif
+
 /**
  * 'onlyVisibility' (only with 'withVisiblity'): returns 1.0f if the sample gets past the zero tests and the visibility test below, 0.0f otherwise, without
  * evaluating the BSDFs. See ReSTIR_PT_sample_visible_at_surface()
  */
 template <bool withVisiblity, bool onlyVisibility = false>
-HIPRT_HOST_DEVICE float ReSTIR_PT_evaluate_target_function(const HIPRTRenderData& render_data,
-														   const ReSTIRPTReservoirSample& sample,
-														   ReSTIRPTSurface& surface,
-														   Xorshift32Generator& random_number_generator)
+HIPRT_HOST_DEVICE RESTIR_PT_TARGET_FUNCTION_INLINING float ReSTIR_PT_evaluate_target_function(const HIPRTRenderData& render_data,
+																							  const ReSTIRPTReservoirSample& sample,
+																							  ReSTIRPTSurface& surface,
+																							  Xorshift32Generator& random_number_generator)
 {
 	static_assert(withVisiblity || !onlyVisibility, "The visibility-only evaluation of the target function needs the visibility test");
 

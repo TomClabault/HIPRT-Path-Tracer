@@ -6,6 +6,12 @@
 #ifndef DEVICE_RESTIR_PT_DELTA_REPLAY_SPLIT_INPUTS_H
 #define DEVICE_RESTIR_PT_DELTA_REPLAY_SPLIT_INPUTS_H
 
+#ifdef __KERNELCC__
+// The target function is inlined into this kernel (TargetFunction.h): the kernel evaluates it once per pixel, and the sample and the surface of the
+// pixel do not go through scratch memory to reach it
+#define RESTIR_PT_TARGET_FUNCTION_INLINING HIPRT_FORCEINLINE
+#endif
+
 #include "Device/includes/FixIntellisense.h"
 #include "Device/includes/Hash.h"
 #include "Device/includes/ReSTIR/PT/DeltaReplay.h"
