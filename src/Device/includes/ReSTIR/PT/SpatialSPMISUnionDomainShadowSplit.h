@@ -7,8 +7,8 @@
 #define DEVICE_RESTIR_PT_SPATIAL_SPMIS_UNION_DOMAIN_SHADOW_SPLIT_H
 
 /**
- * Spatial reuse of the SPMIS union domain reuse (ReSTIRPTSPMISUnionDomainSettings, see SpatialSPMISUnionDomain.h), used instead of the legacy single
- * reuse cell path when ReSTIRPTSettings::do_spmis_union_domain_reuse() is true. It runs as four kernels, its shadow rays split out of the heavy ones.
+ * Spatial reuse of the SPMIS union domain reuse (ReSTIRPTSPMISUnionDomainSettings, see SpatialSPMISUnionDomain.h), used when
+ * ReSTIRPTSettings::do_spmis_union_domain_reuse() is true. It runs as four kernels, its shadow rays split out of the heavy ones.
  *
  * Why split the shadow rays out: the spatial reuse traces several shadow rays per pixel (stage 2 of the neighbor selection, the reverse probe of every
  * chosen neighbor, the canonical probes). Traced in the middle of the rest of the work, a lot of live state (domain, pool, surface, reservoir being built)

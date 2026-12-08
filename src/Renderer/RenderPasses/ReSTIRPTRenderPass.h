@@ -32,7 +32,7 @@ struct ReSTIRPTVRAMUsage
 	std::size_t spmis_pixel_hashes					 = 0;
 	std::size_t spmis_pixel_cell_indices			 = 0;
 	std::size_t spmis_cell_counters_and_offsets		 = 0;
-	std::size_t spmis_cell_cdfs						 = 0;
+	std::size_t spmis_cell_importance_sums			 = 0;
 	std::size_t spmis_cell_variance					 = 0;
 	std::size_t spmis_union_domain_neighbor_records	 = 0;
 	std::size_t spmis_union_domain_cell_alias_tables = 0;
@@ -57,7 +57,7 @@ struct ReSTIRPTVRAMUsage
 
 	std::size_t get_spmis_bytes() const
 	{
-		return spmis_pixel_hashes + spmis_pixel_cell_indices + spmis_cell_counters_and_offsets + spmis_cell_cdfs + spmis_cell_variance +
+		return spmis_pixel_hashes + spmis_pixel_cell_indices + spmis_cell_counters_and_offsets + spmis_cell_importance_sums + spmis_cell_variance +
 			   spmis_union_domain_neighbor_records + spmis_union_domain_cell_alias_tables + spmis_union_domain_cache + spmis_union_domain_shadow_split;
 	}
 
@@ -94,7 +94,6 @@ public:
 	static const std::string RESTIR_PT_WAVEFRONT_NEE_DEFERRED_MIS_CONTEXT_SIZE_KERNEL_ID;
 	static const std::string RESTIR_PT_TEMPORAL_REUSE_KERNEL_ID;
 	static const std::string RESTIR_PT_SPATIAL_REUSE_KERNEL_ID;
-	static const std::string RESTIR_PT_SPATIAL_REUSE_SPMIS_KERNEL_ID;
 	// Kernels of the union domain spatial reuse (the shadow rays split out of the heavy kernels), see SpatialSPMISUnionDomainShadowSplit.h
 	static const std::string RESTIR_PT_SPATIAL_REUSE_SPMIS_UNION_DOMAIN_SHADOW_SPLIT_PREPARE_KERNEL_ID;
 	static const std::string RESTIR_PT_SPATIAL_REUSE_SPMIS_UNION_DOMAIN_SHADOW_SPLIT_TRACE_SELECTION_KERNEL_ID;
@@ -105,7 +104,6 @@ public:
 	static const std::string RESTIR_PT_SPMIS_COUNT_CELLS_KERNEL_ID;
 	static const std::string RESTIR_PT_SPMIS_COMPUTE_OFFSETS_KERNEL_ID;
 	static const std::string RESTIR_PT_SPMIS_SORT_KERNEL_ID;
-	static const std::string RESTIR_PT_SPMIS_BUILD_CDFS_KERNEL_ID;
 	static const std::string RESTIR_PT_SPMIS_COMPUTE_CELLS_VARIANCE_KERNEL_ID;
 	static const std::string RESTIR_PT_SPMIS_BUILD_NEIGHBOR_RECORDS_KERNEL_ID;
 	static const std::string RESTIR_PT_SPMIS_BUILD_ALIAS_TABLES_KERNEL_ID;
@@ -204,9 +202,8 @@ public:
 											  ReSTIRPTReservoir* input_reservoirs,
 											  ReSTIRPTSPMISDataHost<OrochiBuffer>& spmis_data,
 											  bool& compute_cell_variance_next_frame);
-	void resize_cdf_luts_buffer(HIPRTRenderData& render_data, unsigned int cell_alive_count);
 	/**
-	 * Number of blocks of 'block_size' threads of the SPMIS cell kernel 'kernel_id' (build CDFs, cells variance, build alias tables): enough to fill the GPU
+	 * Number of blocks of 'block_size' threads of the SPMIS cell kernel 'kernel_id' (cells variance, build alias tables): enough to fill the GPU
 	 * once, at most 'num_cells'. The blocks loop over the alive cells, whose count is only known on the GPU
 	 */
 	unsigned int get_spmis_cell_kernel_block_count(const std::string& kernel_id, unsigned int block_size, unsigned int num_cells);
@@ -214,14 +211,21 @@ public:
 	void launch_temporal_reuse_pass(HIPRTRenderData& render_data);
 	void configure_spatial_reuse_pass(HIPRTRenderData& render_data);
 	/**
-	 * Returns true if the spatial reuse of this frame runs the kernels of the SPMIS union domain reuse (see SpatialSPMISUnionDomainShadowSplit.h) instead
-	 * of the legacy SPMIS spatial reuse kernel (RESTIR_PT_SPATIAL_REUSE_SPMIS_KERNEL_ID): ReSTIRPTSettings::do_spmis_union_domain_reuse() is true and the
-	 * buffers of the union domain reuse are allocated for the render resolution
+	 * Returns true if the spatial reuse of this frame can run the kernels of the SPMIS union domain reuse (see SpatialSPMISUnionDomainShadowSplit.h), the
+	 * spatial reuse of the stochastic pairwise MIS weights: ReSTIRPTSettings::do_spmis_union_domain_reuse() is true and the buffers of the union domain
+	 * reuse are allocated for the render resolution
 	 */
 	bool use_spmis_union_domain_kernels(const HIPRTRenderData& render_data, GPUKernelCompilerOptions& compiler_options) const;
 	void launch_spmis_union_domain_shadow_split_kernels(HIPRTRenderData& render_data);
-	void launch_spatial_reuse_pass(HIPRTRenderData& render_data, GPUKernelCompilerOptions& compiler_options);
-	void configure_shading_pass(HIPRTRenderData& render_data);
+	/**
+	 * Returns true if a spatial reuse pass was launched and wrote ReSTIRPTSpatialPassSettings::output_reservoirs: with the stochastic pairwise MIS weights,
+	 * the spatial reuse only runs when use_spmis_union_domain_kernels() is true
+	 */
+	bool launch_spatial_reuse_pass(HIPRTRenderData& render_data, GPUKernelCompilerOptions& compiler_options);
+	/**
+	 * 'spatial_reuse_launched' is the value returned by launch_spatial_reuse_pass() this frame: the shading pass then reads the output of the spatial reuse
+	 */
+	void configure_shading_pass(HIPRTRenderData& render_data, bool spatial_reuse_launched);
 	void launch_shading_pass(HIPRTRenderData& render_data);
 	void upload_render_data(const std::string& kernel_id, HIPRTRenderData& render_data);
 	virtual bool launch_async(HIPRTRenderData& render_data, GPUKernelCompilerOptions& compiler_options) override;

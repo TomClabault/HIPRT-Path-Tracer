@@ -13,7 +13,6 @@
 
 #include "Device/kernels/ReSTIR/PT/Shading.h"
 #include "Device/kernels/ReSTIR/PT/SpatialReuse.h"
-#include "Device/kernels/ReSTIR/PT/SpatialReuseSPMIS.h"
 #include "Device/kernels/ReSTIR/PT/SpatialReuseSPMISUnionDomainShadowSplitPrepare.h"
 #include "Device/kernels/ReSTIR/PT/SpatialReuseSPMISUnionDomainShadowSplitResolve.h"
 #include "Device/kernels/ReSTIR/PT/SpatialReuseSPMISUnionDomainShadowSplitTraceSelection.h"
@@ -25,7 +24,6 @@
 #include "Device/kernels/ReSTIR/PT/Wavefront/InitialCandidatesTrace.h"
 
 #include "Device/kernels/ReSTIR/SPMIS/BuildAliasTables.h"
-#include "Device/kernels/ReSTIR/SPMIS/BuildCDFs.h"
 #include "Device/kernels/ReSTIR/SPMIS/BuildNeighborRecords.h"
 #include "Device/kernels/ReSTIR/SPMIS/ComputeCellsVariance.h"
 #include "Device/kernels/ReSTIR/SPMIS/ComputeOffsets.h"
@@ -1040,9 +1038,9 @@ void CPURenderer::ReSTIR_PT_pass()
 	launch_ReSTIR_PT_temporal_reuse_pass();
 
 	configure_ReSTIR_PT_spatial_reuse_pass();
-	launch_ReSTIR_PT_spatial_reuse_pass();
+	bool spatial_reuse_launched = launch_ReSTIR_PT_spatial_reuse_pass();
 
-	configure_ReSTIR_PT_shading_pass();
+	configure_ReSTIR_PT_shading_pass(spatial_reuse_launched);
 	launch_ReSTIR_PT_shading_pass();
 }
 
@@ -1221,21 +1219,7 @@ void CPURenderer::launch_ReSTIR_PT_spmis_create_reuse_cells_pass(ReSTIRPTReservo
 
 	unsigned int* cell_alive_list = spmis_data.get_buffer<ReSTIRPTSPMISDataHostBuffers::RESTIR_PT_SPMIS_CELL_ALIVE_LIST>().data();
 	unsigned int cell_alive_count = spmis_data.get_buffer<ReSTIRPTSPMISDataHostBuffers::RESTIR_PT_SPMIS_CELL_TOTAL_COUNT_COUNTER>().at(0);
-	float* cell_cdfs			  = spmis_data.get_buffer<ReSTIRPTSPMISDataHostBuffers::RESTIR_PT_SPMIS_CELL_CDFS>().data();
-
-	if (spmis_data.template get_buffer<ReSTIRPTSPMISDataHostBuffers::RESTIR_PT_SPMIS_CELL_CDF_LUTS>().size() < cell_alive_count * ReSTIR_PT_SPMISCDFLUTSize)
-	{
-		spmis_data.template resize_one_buffer<ReSTIRPTSPMISDataHostBuffers::RESTIR_PT_SPMIS_CELL_CDF_LUTS>(cell_alive_count * ReSTIR_PT_SPMISCDFLUTSize);
-		m_render_data.render_settings.restir_pt_settings.spmis_settings.cell_cdf_luts =
-			spmis_data.get_buffer<ReSTIRPTSPMISDataHostBuffers::RESTIR_PT_SPMIS_CELL_CDF_LUTS>().data();
-	}
-	unsigned short int* cell_cdf_luts = spmis_data.get_buffer<ReSTIRPTSPMISDataHostBuffers::RESTIR_PT_SPMIS_CELL_CDF_LUTS>().data();
-
-	unsigned int* cell_cdf_luts_offsets = spmis_data.get_buffer<ReSTIRPTSPMISDataHostBuffers::RESTIR_PT_SPMIS_CELL_CDF_LUT_OFFSETS>().data();
-	bool union_domain_reuse				= m_render_data.render_settings.restir_pt_settings.do_spmis_union_domain_reuse(ReSTIR_PT_MISWeightsType);
-	// Only the legacy SPMIS spatial reuse samples the CDFs through their LUTs, the union domain reuse samples the alias tables of the cells
-	ReSTIR_PT_SPMIS_BuildCDFs(cell_non_zero_reservoir_counters, cell_offsets, cell_alive_list, cell_alive_count, pixel_indices_sorted, input_reservoirs,
-							  cell_cdfs, cell_cdf_luts, cell_cdf_luts_offsets, !union_domain_reuse);
+	float* cell_importance_sums	  = spmis_data.get_buffer<ReSTIRPTSPMISDataHostBuffers::RESTIR_PT_SPMIS_CELL_IMPORTANCE_SUMS>().data();
 
 	if (m_render_data.render_settings.sample_number == 0)
 	{
@@ -1244,18 +1228,15 @@ void CPURenderer::launch_ReSTIR_PT_spmis_create_reuse_cells_pass(ReSTIRPTReservo
 											 cell_variance);
 	}
 
-	if (union_domain_reuse)
-	{
-		float* cell_alias_tables = spmis_data.get_buffer<ReSTIRPTSPMISDataHostBuffers::RESTIR_PT_SPMIS_UNION_DOMAIN_CELL_ALIAS_TABLES>().data();
-		ReSTIR_PT_SPMIS_BuildAliasTables(cell_non_zero_reservoir_counters, cell_offsets, cell_alive_list, cell_alive_count, pixel_indices_sorted,
-										 input_reservoirs, cell_cdfs, cell_alias_tables);
+	float* cell_alias_tables = spmis_data.get_buffer<ReSTIRPTSPMISDataHostBuffers::RESTIR_PT_SPMIS_UNION_DOMAIN_CELL_ALIAS_TABLES>().data();
+	ReSTIR_PT_SPMIS_BuildAliasTables(cell_non_zero_reservoir_counters, cell_offsets, cell_alive_list, cell_alive_count, pixel_indices_sorted, input_reservoirs,
+									 cell_importance_sums, cell_alias_tables);
 
-		// Neighbor records of the union domain reuse, for all the pixels (not only the debug pixels): they are the neighbors of the debug pixels
-		// No OpenMP on this loop: MSVC 14.51 crashes (internal compiler error C1001) when compiling it as an 'omp parallel for'
-		unsigned int pixel_count = m_resolution.x * m_resolution.y;
-		for (unsigned int pixel_index = 0; pixel_index < pixel_count; pixel_index++)
-			ReSTIR_PT_SPMIS_BuildNeighborRecords(m_render_data, pixel_index);
-	}
+	// Neighbor records of the union domain reuse, for all the pixels (not only the debug pixels): they are the neighbors of the debug pixels
+	// No OpenMP on this loop: MSVC 14.51 crashes (internal compiler error C1001) when compiling it as an 'omp parallel for'
+	unsigned int pixel_count = m_resolution.x * m_resolution.y;
+	for (unsigned int pixel_index = 0; pixel_index < pixel_count; pixel_index++)
+		ReSTIR_PT_SPMIS_BuildNeighborRecords(m_render_data, pixel_index);
 }
 
 void CPURenderer::configure_ReSTIR_PT_temporal_reuse_pass()
@@ -1310,38 +1291,40 @@ void CPURenderer::configure_ReSTIR_PT_spatial_reuse_pass()
 	m_render_data.render_settings.restir_pt_settings.spatial_pass.output_reservoirs = output_reservoirs;
 }
 
-void CPURenderer::launch_ReSTIR_PT_spatial_reuse_pass()
+bool CPURenderer::launch_ReSTIR_PT_spatial_reuse_pass()
 {
+	if (!m_render_data.render_settings.restir_pt_settings.spatial_pass.do_spatial_reuse_pass)
+		return false;
+
 	if (ReSTIR_PT_MISWeightsType == RESTIR_PT_MIS_WEIGHTS_TYPE_STOCHASTIC_PAIRWISE_MIS ||
 		ReSTIR_PT_MISWeightsType == RESTIR_PT_MIS_WEIGHTS_TYPE_STOCHASTIC_PAIRWISE_MIS_DEFENSIVE)
 	{
-		launch_ReSTIR_PT_spmis_create_reuse_cells_pass(m_render_data.render_settings.restir_pt_settings.spatial_pass.input_reservoirs);
-
-		// Same kernel selection as ReSTIRPTRenderPass::use_spmis_union_domain_kernels(): the union domain reuse and the legacy single reuse cell path
-		// are separate kernels
+		// Same condition as ReSTIRPTRenderPass::use_spmis_union_domain_kernels(): the spatial reuse of the stochastic pairwise MIS weights is the union domain
+		// reuse, nothing runs when it cannot be used
 		const ReSTIRPTSPMISUnionDomainSettings& union_domain_settings = m_render_data.render_settings.restir_pt_settings.spmis_settings.union_domain;
 		bool use_union_domain_kernels = m_render_data.render_settings.restir_pt_settings.do_spmis_union_domain_reuse(ReSTIR_PT_MISWeightsType) &&
 										union_domain_settings.neighbor_records != nullptr && union_domain_settings.domain_cache != nullptr &&
 										union_domain_settings.shadow_split_buffers.prepare_flags != nullptr;
+		if (!use_union_domain_kernels)
+			return false;
 
-		if (use_union_domain_kernels)
-		{
-			// In this order, each kernel over all the pixels before the next one (see SpatialSPMISUnionDomainShadowSplit.h)
-			debug_render_pass([this](int x, int y) { ReSTIR_PT_SpatialReuseSPMISUnionDomainShadowSplitPrepare(m_render_data, x, y); });
-			debug_render_pass([this](int x, int y) { ReSTIR_PT_SpatialReuseSPMISUnionDomainShadowSplitTraceSelection(m_render_data, x, y); });
-			debug_render_pass([this](int x, int y) { ReSTIR_PT_SpatialReuseSPMISUnionDomainShadowSplitWeights(m_render_data, x, y); });
-			debug_render_pass([this](int x, int y) { ReSTIR_PT_SpatialReuseSPMISUnionDomainShadowSplitResolve(m_render_data, x, y); });
-		}
-		else
-			debug_render_pass([this](int x, int y) { ReSTIR_PT_SpatialReuseSPMIS(m_render_data, x, y); });
+		launch_ReSTIR_PT_spmis_create_reuse_cells_pass(m_render_data.render_settings.restir_pt_settings.spatial_pass.input_reservoirs);
+
+		// In this order, each kernel over all the pixels before the next one (see SpatialSPMISUnionDomainShadowSplit.h)
+		debug_render_pass([this](int x, int y) { ReSTIR_PT_SpatialReuseSPMISUnionDomainShadowSplitPrepare(m_render_data, x, y); });
+		debug_render_pass([this](int x, int y) { ReSTIR_PT_SpatialReuseSPMISUnionDomainShadowSplitTraceSelection(m_render_data, x, y); });
+		debug_render_pass([this](int x, int y) { ReSTIR_PT_SpatialReuseSPMISUnionDomainShadowSplitWeights(m_render_data, x, y); });
+		debug_render_pass([this](int x, int y) { ReSTIR_PT_SpatialReuseSPMISUnionDomainShadowSplitResolve(m_render_data, x, y); });
 	}
 	else
 		debug_render_pass([this](int x, int y) { ReSTIR_PT_SpatialReuse(m_render_data, x, y); });
+
+	return true;
 }
 
-void CPURenderer::configure_ReSTIR_PT_shading_pass()
+void CPURenderer::configure_ReSTIR_PT_shading_pass(bool spatial_reuse_launched)
 {
-	if (m_render_data.render_settings.restir_pt_settings.spatial_pass.do_spatial_reuse_pass)
+	if (spatial_reuse_launched)
 		m_render_data.render_settings.restir_pt_settings.restir_pt_output_reservoirs =
 			m_render_data.render_settings.restir_pt_settings.spatial_pass.output_reservoirs;
 	else if (m_render_data.render_settings.restir_pt_settings.temporal_pass.do_temporal_reuse_pass)

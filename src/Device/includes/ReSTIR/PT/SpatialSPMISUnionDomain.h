@@ -20,8 +20,7 @@
  * SpatialGroupwiseMISWeight.h and the kernels of the spatial reuse itself are described in SpatialSPMISUnionDomainShadowSplit.h.
  *
  *	- The reuse domain of a pixel is the union of up to RESTIR_PT_SPMIS_UNION_DOMAIN_MAX_CELLS distinct SPMIS cells, each found by the SPMIS cell search
- *	  with the cells already in the domain excluded. It is searched once and cached per pixel (one representative pixel per cell), as the single reuse cell
- *	  of the legacy SPMIS path is.
+ *	  with the cells already in the domain excluded. It is searched once and cached per pixel (one representative pixel per cell).
  *
  *	- The neighbors are sampled in two stages. Stage 1 draws one pool of candidates approximately proportionally to the visibility-free shifted
  *	  integrand of the non-zero neighbors of the domain, evaluated in closed form from compact per-pixel records (ReSTIR_PT_SPMIS_BuildNeighborRecords).
@@ -97,8 +96,8 @@ struct ReSTIRPTSPMISUnionDomain
 		non_zero_count += spmis_settings.cell_non_zero_reservoir_counters[cell_index];
 
 		if (spmis_settings.cell_non_zero_reservoir_counters[cell_index] > 0)
-			// SPMIS CDF layout: cdf[0] holds the sum of the importances c W p_hat of the cell
-			importance_sum += spmis_settings.cell_cdfs[cell_offset];
+			// Sum of the importances c W p_hat of the cell, stored at its first slot
+			importance_sum += spmis_settings.cell_importance_sums[cell_offset];
 	}
 
 	unsigned int cell_0 = HashGrid::UNDEFINED_CHECKSUM_OR_GRID_INDEX;
@@ -126,14 +125,14 @@ struct ReSTIRPTSPMISUnionDomain
 	unsigned int pixel_count = 0;
 	// Number of pixels of the domain whose reservoir is non-zero, the only pixels that can be selected as neighbors
 	unsigned int non_zero_count = 0;
-	// Sum over the cells of their CDF importance sums (c W p_hat summed over the non-zero pixels of the domain)
+	// Sum over the cells of their importance sums (c W p_hat summed over the non-zero pixels of the domain)
 	float importance_sum = 0.0f;
 };
 
 /**
  * Searches the union domain of the center pixel: up to RESTIR_PT_SPMIS_UNION_DOMAIN_MAX_CELLS distinct cells, each found by the SPMIS cell search
- * (spmis_search_reuse_cell_index(), same radius / iteration / distance scaling settings as spmis_get_reuse_cell_index()) with the cells already in the
- * domain excluded. At most RESTIR_PT_SPMIS_UNION_DOMAIN_MAX_CELL_SEARCHES searches (a search may not find a new cell).
+ * (spmis_search_reuse_cell_index(), radius / iteration / distance scaling settings of spmis_get_cell_search_settings()) with the cells already in
+ * the domain excluded. At most RESTIR_PT_SPMIS_UNION_DOMAIN_MAX_CELL_SEARCHES searches (a search may not find a new cell).
  *
  * The domain depends on the hash cells, the confidences and the random numbers of the search only, not on the samples of the pixels: the MIS weights
  * computed over the domain stay valid.
@@ -159,7 +158,7 @@ HIPRT_DEVICE ReSTIRPTSPMISUnionDomain spmis_search_union_domain(const HIPRTRende
 
 	unsigned int center_cell_weight = spmis_settings.cell_confidence_sums[center_cell_index];
 
-	// Same search settings as the single reuse cell search of spmis_get_reuse_cell_index()
+	// Search settings from the variance of the center cell
 	float radius;
 	unsigned int max_search_iterations;
 	float distance_scaling;
@@ -190,11 +189,10 @@ HIPRT_DEVICE ReSTIRPTSPMISUnionDomain spmis_search_union_domain(const HIPRTRende
 }
 
 /**
- * spmis_search_union_domain() with the per-pixel cache ReSTIRPTSPMISUnionDomainSettings::domain_cache: the scheme of the reuse cell cache of
- * spmis_get_reuse_cell_index() applied to the whole domain.
+ * spmis_search_union_domain() with the per-pixel cache ReSTIRPTSPMISUnionDomainSettings::domain_cache.
  *
  * The cache of a pixel (RESTIR_PT_SPMIS_UNION_DOMAIN_CACHE_STRIDE unsigned ints: the number of cells, then one representative pixel per cell) is emptied
- * (cell count = HashGrid::UNDEFINED_CHECKSUM_OR_GRID_INDEX) whenever the reuse cell cache is.
+ * (cell count = HashGrid::UNDEFINED_CHECKSUM_OR_GRID_INDEX) whenever the render is reset.
  *
  * While it is empty, or when none of the cached pixels has a defined, non-empty cell this frame, the cells are searched again and their representative
  * pixels cached. Otherwise the domain is the union of the cells of the cached pixels in this frame (the cell indices are rebuilt every frame), duplicates
@@ -302,8 +300,7 @@ HIPRT_DEVICE unsigned int spmis_union_domain_pixel_at_index(const HIPRTRenderDat
 }
 
 /**
- * One pixel drawn uniformly over all the pixels of the domain's cells, zero reservoirs included (as the canonical MIS weight estimator of the legacy SPMIS
- * path does over one cell). The probability is 1 / domain.pixel_count
+ * One pixel drawn uniformly over all the pixels of the domain's cells, zero reservoirs included. The probability is 1 / domain.pixel_count
  *
  * Forced inline for the prepare kernel of the shadow split union domain spatial reuse, for the reason given above
  * spmis_union_domain_shadow_split_canonical_probe_value() in SpatialReuseSPMISUnionDomainShadowSplitPrepare.h
@@ -327,7 +324,7 @@ HIPRT_DEVICE HIPRT_FORCEINLINE unsigned int spmis_union_domain_uniform_pixel(con
  *	[5]	   Q_k: luminance of the radiance leaving the reconnection vertex toward the shading point of the neighbor, times the inverse of the solid angle to
  *		   area conversion of the neighbor (d^2 / cosine at the reconnection vertex). Just the luminance of the radiance for an envmap path. The sign is
  *		   negative for a DI sample (reconnection vertex on a light)
- *	[6]	   c_i W_i p_hat_i(X_i): the importance of the pixel in the CDF of its cell (same value as ReSTIR_PT_SPMIS_BuildCDFs)
+ *	[6]	   c_i W_i p_hat_i(X_i): the importance of the pixel in the alias table of its cell (same value as ReSTIR_PT_SPMIS_BuildAliasTables)
  *	[7]	   C_cell p_hat_i(X_i), with C_cell the confidence sum of the cell of the pixel
  */
 HIPRT_DEVICE float spmis_neighbor_record_write_normal(Octahedral24BitNormalPadded32b packed_normal, bool envmap_path)
@@ -506,8 +503,8 @@ HIPRT_DEVICE unsigned int spmis_sample_cell_alias_table(const float2_t* cell_ali
 }
 
 /**
- * Importance sum (SPMIS CDF layout: cdf[0]) of the cell 'cell' (in [0, RESTIR_PT_SPMIS_UNION_DOMAIN_MAX_CELLS - 1]) of the domain, 0 for a cell without
- * any non-zero reservoir or beyond the cells of the domain
+ * Importance sum (ReSTIRPTSPMISSettings::cell_importance_sums) of the cell 'cell' (in [0, RESTIR_PT_SPMIS_UNION_DOMAIN_MAX_CELLS - 1]) of the domain, 0 for a
+ * cell without any non-zero reservoir or beyond the cells of the domain
  */
 HIPRT_DEVICE float spmis_union_domain_cell_importance(const ReSTIRPTSPMISSettings& spmis_settings, const ReSTIRPTSPMISUnionDomain& domain, int cell)
 {
@@ -518,7 +515,7 @@ HIPRT_DEVICE float spmis_union_domain_cell_importance(const ReSTIRPTSPMISSetting
 	if (spmis_settings.cell_non_zero_reservoir_counters[cell_index] == 0)
 		return 0.0f;
 
-	return spmis_settings.cell_cdfs[domain.get_cell_offset(cell)];
+	return spmis_settings.cell_importance_sums[domain.get_cell_offset(cell)];
 }
 
 /**
@@ -543,7 +540,7 @@ HIPRT_DEVICE float spmis_union_domain_cell_confidence_scale(const ReSTIRPTSPMISS
  *	  Exact probabilities P = t_i / sum(t)
  *
  *	- larger domains: RIS. The pool draws K = total_neighbor_budget stratified candidates: the cell proportionally to its importance sum, then the record
- *	  in the cell with the alias table of the cell, same distribution as its CDF (every non-zero record has a non-zero importance c W p_hat). The
+ *	  in the cell with the alias table of the cell, proportionally to its importance c W p_hat (every non-zero record has a non-zero one). The
  *	  pool_size reservoirs resample that candidate set with rotated copies of one acceptance uniform. P = t_i / sum(RIS weights), the inverse of
  *	  the RIS unbiased contribution weight
  *
@@ -727,13 +724,13 @@ HIPRT_DEVICE HIPRT_FORCEINLINE bool spmis_union_domain_select_pool_candidates(co
 		unsigned int non_zero_cell_size =
 			selected_cell == 0 ? non_zero_cell_size_0
 							   : (selected_cell == 1 ? non_zero_cell_size_1 : (selected_cell == 2 ? non_zero_cell_size_2 : non_zero_cell_size_3));
-		// Same distribution as the CDF of the cell: one alias table load picks the record
+		// Record picked proportionally to its importance in the cell: one alias table load
 		unsigned int record_index = spmis_sample_cell_alias_table(cell_alias_tables + cell_start_index, non_zero_cell_size, cell_local_uniform);
 
 		float4_t record_first  = neighbor_records[(cell_start_index + record_index) * 2 + 0];
 		float4_t record_second = neighbor_records[(cell_start_index + record_index) * 2 + 1];
-		// Probability of the candidate: probability of its cell x probability of the record in the CDF of the cell, which the alias table samples
-		// (record_second.z is the CDF importance c W p_hat of the record)
+		// Probability of the candidate: probability of its cell x probability of the record in its cell, which the alias table samples
+		// (record_second.z is the importance c W p_hat of the record)
 		float candidate_probability = cell_share * record_second.z / cell_importance;
 		// The records store the confidence sum of their own cell, the selection target needs the one of the whole domain
 		record_second.w *= selected_cell == 0 ? confidence_scale_0

@@ -78,7 +78,7 @@ public:
 	void configure_ReSTIR_PT_initial_candidates_pass();
 	void configure_ReSTIR_PT_temporal_reuse_pass();
 	void configure_ReSTIR_PT_spatial_reuse_pass();
-	void configure_ReSTIR_PT_shading_pass();
+	void configure_ReSTIR_PT_shading_pass(bool spatial_reuse_launched);
 
 	void launch_ReSTIR_PT_initial_candidates_pass();
 	/**
@@ -94,7 +94,10 @@ public:
 	void reset_ReSTIR_PT_material_family_counts();
 	void launch_ReSTIR_PT_spmis_create_reuse_cells_pass(ReSTIRPTReservoir* input_reservoirs);
 	void launch_ReSTIR_PT_temporal_reuse_pass();
-	void launch_ReSTIR_PT_spatial_reuse_pass();
+	/**
+	 * Returns true if a spatial reuse pass ran and wrote ReSTIRPTSpatialPassSettings::output_reservoirs
+	 */
+	bool launch_ReSTIR_PT_spatial_reuse_pass();
 	void launch_ReSTIR_PT_shading_pass();
 
 	void ReSTIR_PG_reset_hash_grid();

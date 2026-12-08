@@ -232,23 +232,20 @@ struct ReSTIRPTSettings
 	}
 
 	/**
-	 * Whether the SPMIS spatial reuse uses the union domain reuse (ReSTIRPTSPMISUnionDomainSettings) or the legacy single reuse cell path.
+	 * Whether the spatial reuse runs the SPMIS union domain reuse (ReSTIRPTSPMISUnionDomainSettings), the spatial reuse of the stochastic pairwise MIS
+	 * weights types: when this returns false with these types, no spatial reuse runs.
 	 *
 	 * 'restir_pt_mis_weights_type' is the value of the ReSTIR_PT_MISWeightsType kernel option: the macro itself on the device, the value of
 	 * GPUKernelCompilerOptions::RESTIR_PT_MIS_WEIGHTS_TYPE on the host.
 	 *
 	 * The union domain reuse needs:
-	 *	- its setting enabled
 	 *	- the non-defensive stochastic pairwise MIS weights type (the group-wise MIS weights replace them, there is no defensive version)
 	 *	- no temporal reuse: the group-wise MIS weights are an exact partition of unity only when all the input reservoirs have the same confidence,
 	 *	  which is the case for the initial candidates reservoirs (confidence 1)
-	 *
-	 * Prefer using this function rather than checking 'spmis_settings.union_domain.do_union_domain_reuse' directly
 	 */
 	HIPRT_HOST_DEVICE bool do_spmis_union_domain_reuse(int restir_pt_mis_weights_type) const
 	{
-		return spmis_settings.union_domain.do_union_domain_reuse && restir_pt_mis_weights_type == RESTIR_PT_MIS_WEIGHTS_TYPE_STOCHASTIC_PAIRWISE_MIS &&
-			   !temporal_pass.do_temporal_reuse_pass;
+		return restir_pt_mis_weights_type == RESTIR_PT_MIS_WEIGHTS_TYPE_STOCHASTIC_PAIRWISE_MIS && !temporal_pass.do_temporal_reuse_pass;
 	}
 
 private:

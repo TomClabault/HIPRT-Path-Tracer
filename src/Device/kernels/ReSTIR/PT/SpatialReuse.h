@@ -162,7 +162,7 @@ GLOBAL_KERNEL_SIGNATURE(void) inline ReSTIR_PT_SpatialReuse(HIPRTRenderData rend
 	ReSTIR_PT_MISWeightsType == RESTIR_PT_MIS_WEIGHTS_TYPE_STOCHASTIC_PAIRWISE_MIS ||                                                                          \
 	ReSTIR_PT_MISWeightsType ==                                                                                                                                \
 		RESTIR_PT_MIS_WEIGHTS_TYPE_STOCHASTIC_PAIRWISE_MIS_DEFENSIVE // In this kernel, defaulting stochastic pairwise MIS to regular pairwise MIS because we
-		// should never get here: stochastic pairwise MIS has its own SpatialReuseSPMIS.h kernel so we
+		// should never get here: the spatial reuse of stochastic pairwise MIS is the union domain reuse (SpatialSPMISUnionDomainShadowSplit.h) so we
 		// cannot be here, this kernel is not meant for SPMIS
 		bool update_mc = center_pixel_reservoir.confidence > 0 && center_pixel_reservoir.UCW > 0.0f;
 

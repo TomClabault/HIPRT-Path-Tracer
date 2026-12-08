@@ -10,7 +10,7 @@
 #include "Device/includes/FixIntellisense.h"
 #include "HostDeviceCommon/RenderData.h"
 
-// Same maximum number of non-zero pixels per cell as ReSTIR_PT_SPMIS_BuildCDFs, which scans a cell with one block of 1024 threads
+// Maximum number of non-zero pixels per cell: the GPU kernel scans a cell with one block of 1024 threads
 #define RESTIR_PT_SPMIS_ALIAS_TABLE_MAX_CELL_SIZE 1024u
 
 /**
@@ -186,8 +186,8 @@ HIPRT_DEVICE unsigned int spmis_alias_table_first_value_above(const float* value
 }
 
 /**
- * Alias table of the alive cell 'cell_alive_index' and sum of its importances (cdf[0] of the SPMIS CDF layout), built by a block of 1024 threads, one
- * thread per entry.
+ * Alias table of the alive cell 'cell_alive_index' and sum of its importances (ReSTIRPTSPMISSettings::cell_importance_sums), built by a block of 1024
+ * threads, one thread per entry.
  *
  * Same table as the sweeping construction (spmis_build_cell_alias_table()) in exact arithmetic. With D(k) the sum of the deficits
  * (1 - scaled importance) of the first k light entries and E(m) the sum of the excesses (scaled importance - 1) of the first m heavy entries, the
@@ -201,7 +201,7 @@ HIPRT_DEVICE void spmis_build_cell_alias_table_block(unsigned short int* cell_no
 													 unsigned int* cell_alive_list,
 													 unsigned int* pixel_indices_sorted,
 													 ReSTIRPTReservoir* input_reservoirs,
-													 float* cell_cdfs,
+													 float* cell_importance_sums,
 													 float* cell_alias_tables,
 													 unsigned int size,
 													 unsigned int cell_alive_index)
@@ -224,11 +224,10 @@ HIPRT_DEVICE void spmis_build_cell_alias_table_block(unsigned short int* cell_no
 	{
 		const ReSTIRPTReservoir& input_reservoir = input_reservoirs[pixel_indices_sorted[cell_offset + index_in_cell]];
 
-		// Same importance as ReSTIR_PT_SPMIS_BuildCDFs
+		// Importance c W p_hat of the pixel
 		importance = input_reservoir.UCW * input_reservoir.sample.target_function * input_reservoir.confidence;
 	}
 
-	// Same sum as ReSTIR_PT_SPMIS_BuildCDFs
 	float importance_prefix = block_prefix_scan_exclusive<1024>(importance);
 
 	__shared__ float importance_sum;
@@ -237,9 +236,9 @@ HIPRT_DEVICE void spmis_build_cell_alias_table_block(unsigned short int* cell_no
 
 	__syncthreads();
 
-	// SPMIS CDF layout: cdf[0] holds the sum of the importances of the cell, which the union domain reuse reads
+	// The sum of the importances of the cell is stored at the first slot of the cell, the union domain reuse reads it
 	if (index_in_cell == 0)
-		cell_cdfs[cell_offset] = importance_sum;
+		cell_importance_sums[cell_offset] = importance_sum;
 
 	// Importances scaled so that they sum to 'count': an importance of 1 is the average
 	float importance_scale	= count / importance_sum;
@@ -303,11 +302,10 @@ HIPRT_DEVICE void spmis_build_cell_alias_table_block(unsigned short int* cell_no
 /**
  * Alias tables of the cells (ReSTIRPTSPMISUnionDomainSettings::cell_alias_tables), read by stage 1 of the neighbor selection of the union domain reuse.
  *
- * Same distribution as the CDF of the cell built by ReSTIR_PT_SPMIS_BuildCDFs (same importance c W p_hat of every non-zero pixel, same sum cdf[0]).
- * Sampling the table costs one load where inverting the CDF costs the LUT loads and the dependent loads of the binary search.
+ * Every non-zero pixel of a cell is sampled proportionally to its importance c W p_hat. Sampling the table costs one load where inverting a CDF of the
+ * cell would cost the dependent loads of a binary search.
  *
- * The GPU kernel computes the sum of the importances of each cell itself and writes it to cdf[0]: ReSTIR_PT_SPMIS_BuildCDFs does not need to run
- * before it. The CPU version reads that sum from cdf[0], written by ReSTIR_PT_SPMIS_BuildCDFs, which must have run before
+ * Also writes the sum of the importances of each cell to ReSTIRPTSPMISSettings::cell_importance_sums, at the first slot of the cell
  */
 #ifdef __KERNELCC__
 GLOBAL_KERNEL_SIGNATURE(void)
@@ -316,7 +314,7 @@ __launch_bounds__(RESTIR_PT_SPMIS_ALIAS_TABLE_BLOCK_SIZE) ReSTIR_PT_SPMIS_BuildA
 																						   unsigned int* cell_alive_list,
 																						   unsigned int* pixel_indices_sorted,
 																						   ReSTIRPTReservoir* input_reservoirs,
-																						   float* cell_cdfs,
+																						   float* cell_importance_sums,
 																						   float* cell_alias_tables,
 																						   unsigned int* cell_alive_count,
 																						   unsigned int size)
@@ -328,7 +326,7 @@ inline ReSTIR_PT_SPMIS_BuildAliasTables(AtomicType<unsigned short int>* cell_non
 										unsigned int cell_alive_count,
 										unsigned int* pixel_indices_sorted,
 										ReSTIRPTReservoir* input_reservoirs,
-										float* cell_cdfs,
+										float* cell_importance_sums,
 										float* cell_alias_tables)
 #endif // #ifdef __KERNELCC__
 {
@@ -344,28 +342,35 @@ inline ReSTIR_PT_SPMIS_BuildAliasTables(AtomicType<unsigned short int>* cell_non
 			continue;
 
 		unsigned int cell_offset = cell_offsets[cell_index];
-		// SPMIS CDF layout: cdf[0] holds the sum of the importances of the cell
-		float importance_scale = count / cell_cdfs[cell_offset];
 
+		float importance_sum = 0.0f;
 		for (unsigned int index_in_cell = 0; index_in_cell < count; index_in_cell++)
 		{
 			const ReSTIRPTReservoir& input_reservoir = input_reservoirs[pixel_indices_sorted[cell_offset + index_in_cell]];
 
-			// Same importance as ReSTIR_PT_SPMIS_BuildCDFs
-			float importance				  = input_reservoir.UCW * input_reservoir.sample.target_function * input_reservoir.confidence;
-			scaled_importances[index_in_cell] = importance * importance_scale;
+			// Importance c W p_hat of the pixel, scaled below once the sum is known
+			scaled_importances[index_in_cell] = input_reservoir.UCW * input_reservoir.sample.target_function * input_reservoir.confidence;
+			importance_sum += scaled_importances[index_in_cell];
 		}
+
+		// The sum of the importances of the cell is stored at the first slot of the cell, the union domain reuse reads it
+		cell_importance_sums[cell_offset] = importance_sum;
+
+		// Importances scaled so that they sum to 'count': an importance of 1 is the average
+		float importance_scale = count / importance_sum;
+		for (unsigned int index_in_cell = 0; index_in_cell < count; index_in_cell++)
+			scaled_importances[index_in_cell] *= importance_scale;
 
 		spmis_build_cell_alias_table(scaled_importances, count, cell_alias_tables + cell_offset * RESTIR_PT_SPMIS_UNION_DOMAIN_ALIAS_TABLE_FLOAT_COUNT);
 	}
 #else  // #ifndef __KERNELCC__
-	// The grid has a fixed number of blocks: the host launches this kernel without reading the number of alive cells back, see ReSTIR_PT_SPMIS_BuildCDFs.
-	// Each block loops over the cells
+	// The grid has a fixed number of blocks: the host launches this kernel without reading the number of alive cells back. Each block loops over the
+	// cells
 	unsigned int alive_count = *cell_alive_count;
 	for (unsigned int cell_alive_index = blockIdx.x; cell_alive_index < alive_count; cell_alive_index += gridDim.x)
 	{
-		spmis_build_cell_alias_table_block(cell_non_zero_reservoir_counters, cell_offsets, cell_alive_list, pixel_indices_sorted, input_reservoirs, cell_cdfs,
-										   cell_alias_tables, size, cell_alive_index);
+		spmis_build_cell_alias_table_block(cell_non_zero_reservoir_counters, cell_offsets, cell_alive_list, pixel_indices_sorted, input_reservoirs,
+										   cell_importance_sums, cell_alias_tables, size, cell_alive_index);
 
 		// The next cell of the block rewrites the shared sums that the threads may still be reading to build the table of this cell
 		__syncthreads();

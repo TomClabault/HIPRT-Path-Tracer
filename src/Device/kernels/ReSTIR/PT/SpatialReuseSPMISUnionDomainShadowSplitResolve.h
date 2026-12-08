@@ -155,8 +155,7 @@ HIPRT_DEVICE void spmis_union_domain_shadow_split_resolve_pixel(HIPRTRenderData&
 	spatial_reuse_output_reservoir.confidence = reused_neighbors_count + input_reservoir_buffer[center_pixel_index].confidence;
 	spatial_reuse_output_reservoir.end_with_normalization(1.0f, 1.0f);
 
-	// M-capping so that we don't have to M-cap when reading reservoirs on the next frame. The union domain reuse only runs with a single spatial
-	// reuse pass, this is the last one
+	// M-capping so that we don't have to M-cap when reading reservoirs on the next frame
 	bool m_cap_enabled = render_data.render_settings.restir_pt_settings.m_cap > 0;
 	if (m_cap_enabled)
 		spatial_reuse_output_reservoir.confidence = hippt::min(spatial_reuse_output_reservoir.confidence, render_data.render_settings.restir_pt_settings.m_cap);

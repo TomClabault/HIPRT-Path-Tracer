@@ -1317,8 +1317,8 @@ HIPRT_DEVICE HIPRT_FORCEINLINE float ReSTIR_PT_target_function_bsdf_approximatio
  *
  * > 0 wherever the target function is (zero exactly where it is without the cheap center fallback), which keeps the resampling unbiased: the UCW of the
  * output sample is computed with the same function as its resampling weight and the shading pass evaluates the full integrand. The output reservoir stores this
- * function, which no later pass reads as a target function: the union domain reuse only runs without temporal reuse and with a single spatial reuse pass
- * (ReSTIRPTSettings::do_spmis_union_domain_reuse())
+ * function, which no later pass reads as a target function: the union domain reuse only runs without temporal reuse and is the last pass before the
+ * shading pass (ReSTIRPTSettings::do_spmis_union_domain_reuse())
  */
 HIPRT_DEVICE float ReSTIR_PT_resampling_target_function_bsdf_approximation(const ReSTIRPTReservoirSample& sample, float approximation_value)
 {

@@ -127,7 +127,7 @@ GLOBAL_KERNEL_SIGNATURE(void) inline ReSTIR_PT_SPMIS_BuildNeighborRecords(HIPRTR
 	// Negative for DI samples, see the backfacing light test of spmis_neighbor_record_target()
 	float record_signed_qk		 = !reservoir.sample.is_envmap_path() && reservoir.sample.di_sample ? -qk : qk;
 	float record_target_function = reservoir.sample.target_function;
-	// Same importance as in the CDF of the cell (ReSTIR_PT_SPMIS_BuildCDFs)
+	// Same importance as in the alias table of the cell (ReSTIR_PT_SPMIS_BuildAliasTables)
 	float record_importance = reservoir.confidence * reservoir.UCW * record_target_function;
 
 	// The record is written with two 16-byte stores: the two float4 that the neighbor selection reads it as

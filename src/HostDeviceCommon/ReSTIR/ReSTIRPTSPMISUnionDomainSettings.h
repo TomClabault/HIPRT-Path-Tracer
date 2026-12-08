@@ -17,13 +17,10 @@
  *	- the MIS weights are stochastic group-wise MIS weights (generalization of the stochastic pairwise MIS weights, see SpatialGroupwiseMISWeight.h)
  *
  * Only used when ReSTIRPTSettings::do_spmis_union_domain_reuse() returns true: the group-wise MIS weights are only an exact partition of unity when all
- * the input reservoirs have the same confidence, which requires no temporal reuse. The legacy SPMIS spatial reuse runs
- * otherwise
+ * the input reservoirs have the same confidence, which requires no temporal reuse. No spatial reuse runs otherwise
  */
 struct ReSTIRPTSPMISUnionDomainSettings
 {
-	bool do_union_domain_reuse = true;
-
 	// How many neighbors are resampled from the union domain. Replaces ReSTIRPTSpatialPassSettings::reuse_neighbor_count. Clamped to
 	// [1, RESTIR_PT_SPMIS_UNION_DOMAIN_MAX_NEIGHBORS]
 	int neighbor_count = 3;
@@ -64,11 +61,11 @@ struct ReSTIRPTSPMISUnionDomainSettings
 	// pixel in its cell (same indexing as pixel_indices_sorted), built every frame by ReSTIR_PT_SPMIS_BuildNeighborRecords
 	float* neighbor_records = nullptr;
 	// Alias table of every cell, RESTIR_PT_SPMIS_UNION_DOMAIN_ALIAS_TABLE_FLOAT_COUNT floats per non-zero pixel of the cell (same slots as
-	// neighbor_records): same distribution as the CDF of the cell, sampled by stage 1 of the neighbor selection. Built every frame by
+	// neighbor_records): every non-zero pixel proportionally to its importance c W p_hat, sampled by stage 1 of the neighbor selection. Built every frame by
 	// ReSTIR_PT_SPMIS_BuildAliasTables
 	float* cell_alias_tables = nullptr;
 	// Per-pixel cache of the union domain (RESTIR_PT_SPMIS_UNION_DOMAIN_CACHE_STRIDE unsigned ints per pixel) so that the cell search only runs when the cache
-	// is empty. Emptied whenever the reuse cell cache all_pixels_reuse_cell_pixel_index is
+	// is empty. Emptied whenever the render is reset
 	unsigned int* domain_cache = nullptr;
 	// State that crosses the kernels of the spatial reuse (SpatialSPMISUnionDomainShadowSplit.h), set by the renderer while the union domain reuse runs
 	ReSTIRPTSPMISUnionDomainShadowSplitBuffers shadow_split_buffers;

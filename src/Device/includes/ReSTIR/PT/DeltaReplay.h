@@ -88,7 +88,7 @@
  * Shading: radiance = reconnection shift shading (class 0 at x1) + exact delta chains + sum over the levels of F_k x contribution of the level-k output
  * reservoir at x_{k+1}'.
  *
- * Temporal reuse and several spatial passes do not use the union domain reuse: the host never enables the shift with them, the initial candidates
+ * Temporal reuse does not use the union domain reuse: the host never enables the shift with it, the initial candidates
  * then keep the reconnection vertex of the reconnection shift for every path
  */
 

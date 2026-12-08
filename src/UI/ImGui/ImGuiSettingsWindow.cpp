@@ -1805,7 +1805,7 @@ void ImGuiSettingsWindow::draw_sampling_panel()
 						"    - Pixel hashes and checksums: {:.3f}MB\n"
 						"    - Pixel cell indices: {:.3f}MB\n"
 						"    - Cell counters and offsets: {:.3f}MB\n"
-						"    - Cell CDFs and LUTs: {:.3f}MB\n"
+						"    - Cell importance sums: {:.3f}MB\n"
 						"    - Cell variance: {:.3f}MB\n"
 						"    - Union domain neighbor records: {:.3f}MB\n"
 						"    - Union domain cell alias tables: {:.3f}MB\n"
@@ -1822,7 +1822,7 @@ void ImGuiSettingsWindow::draw_sampling_panel()
 						last_vram_usage.initial_candidates_working_samples / 1000000.0f, last_vram_usage.temporal_reservoirs / 1000000.0f,
 						last_vram_usage.spatial_reservoirs / 1000000.0f, last_vram_usage.get_spmis_bytes() / 1000000.0f,
 						last_vram_usage.spmis_pixel_hashes / 1000000.0f, last_vram_usage.spmis_pixel_cell_indices / 1000000.0f,
-						last_vram_usage.spmis_cell_counters_and_offsets / 1000000.0f, last_vram_usage.spmis_cell_cdfs / 1000000.0f,
+						last_vram_usage.spmis_cell_counters_and_offsets / 1000000.0f, last_vram_usage.spmis_cell_importance_sums / 1000000.0f,
 						last_vram_usage.spmis_cell_variance / 1000000.0f, last_vram_usage.spmis_union_domain_neighbor_records / 1000000.0f,
 						last_vram_usage.spmis_union_domain_cell_alias_tables / 1000000.0f, last_vram_usage.spmis_union_domain_cache / 1000000.0f,
 						last_vram_usage.spmis_union_domain_shadow_split / 1000000.0f, last_vram_usage.get_wavefront_bytes() / 1000000.0f,
@@ -3730,15 +3730,13 @@ void ImGuiSettingsWindow::draw_ReSTIR_PT_SPMIS_settings_panel()
 		ReSTIRPTSPMISUnionDomainSettings& union_domain_settings = spmis_settings.union_domain;
 		bool using_union_domain_reuse							= compute_ReSTIR_PT_using_SPMIS_union_domain_boolean();
 
-		if (ImGui::Checkbox("Union domain reuse", &union_domain_settings.do_union_domain_reuse))
-			m_render_window->set_render_dirty(true);
 		ImGuiRenderer::show_help_marker(
-			"Reuses from the union of up to 4 cells found by the neighbor cell search instead of a single cell. The neighbors are drawn approximately "
-			"proportionally to their visibility-free contribution at the center pixel, then chosen among the visible candidates of one pool. The MIS "
-			"weights are stochastic group-wise MIS weights.\n\nOnly used with the non-defensive stochastic pairwise MIS weights and without temporal "
-			"reuse: the settings below are not used otherwise.");
+			"The spatial reuse of the stochastic pairwise MIS weights. Reuses from the union of up to 4 cells found by the neighbor cell search. The "
+			"neighbors are drawn approximately proportionally to their visibility-free contribution at the center pixel, then chosen among the visible "
+			"candidates of one pool. The MIS weights are stochastic group-wise MIS weights.\n\nOnly used with the non-defensive stochastic pairwise MIS "
+			"weights and without temporal reuse: no spatial reuse runs otherwise.");
 
-		if (union_domain_settings.do_union_domain_reuse && !using_union_domain_reuse)
+		if (!using_union_domain_reuse)
 		{
 			std::shared_ptr<GPUKernelCompilerOptions> global_kernel_options = m_renderer->get_global_compiler_options();
 
@@ -3825,50 +3823,6 @@ void ImGuiSettingsWindow::draw_ReSTIR_PT_SPMIS_settings_panel()
 		ImGui::EndDisabled();
 
 		ImGui::Dummy(ImVec2(0.0f, 20.0f));
-		ImGui::SeparatorText("Non-canonical sampling");
-		ImGui::BeginDisabled(using_union_domain_reuse);
-
-		if (ImGui::Checkbox("Non-canonical confidence scaling", &spmis_settings.do_non_canonical_confidence_adjustement))
-			m_render_window->set_render_dirty(true);
-
-		if (using_union_domain_reuse)
-			ImGuiRenderer::add_tooltip("Not used by the union domain reuse");
-
-		ImGui::BeginDisabled(spmis_settings.ris_neighbor_cdf);
-
-		if (ImGui::SliderInt("RIS Steps", &spmis_settings.ris_neighbor_count, 1, 64))
-			m_render_window->set_render_dirty(true);
-		ImGui::EndDisabled();
-
-		if (using_union_domain_reuse)
-			ImGuiRenderer::add_tooltip("Not used by the union domain reuse");
-
-		if (ImGui::Checkbox("CDF sampling of the cell", &spmis_settings.ris_neighbor_cdf))
-			m_render_window->set_render_dirty(true);
-
-		if (using_union_domain_reuse)
-			ImGuiRenderer::add_tooltip("Not used by the union domain reuse");
-
-		if (ImGui::SliderInt("CDF RIS count", &spmis_settings.ris_neighbor_cdf_count, 1, 8))
-			m_render_window->set_render_dirty(true);
-
-		if (using_union_domain_reuse)
-			ImGuiRenderer::add_tooltip("Not used by the union domain reuse");
-		ImGuiRenderer::show_help_marker(
-			"How many pixels to sample from the reuse cell using the CDF built over the cell. Each of these neighbors is going to be RISed with a target "
-			"function approximately equal to the target function of the center pixel, this improves quality at the cost of some performance.");
-
-		ImGui::Dummy(ImVec2(0.0f, 20.0f));
-		ImGui::SeparatorText("Canonical sampling");
-
-		if (ImGui::SliderInt("Canonical estimation count", &spmis_settings.canonical_weight_estimation_count, 1, 4))
-			m_render_window->set_render_dirty(true);
-		ImGuiRenderer::add_tooltip(using_union_domain_reuse
-									   ? "Not used by the union domain reuse, see \"Canonical group count\""
-									   : "How many samples to take to estimate the MIS weight of the canonical sample. Section 4.2 of the paper.");
-		ImGui::EndDisabled();
-
-		ImGui::Dummy(ImVec2(0.0f, 20.0f));
 		ImGui::SeparatorText("Hash grid settings");
 
 		if (ImGui::SliderInt("Screen space cell size", &spmis_settings.tile_size, 1, 32, "%d", ImGuiSliderFlags_AlwaysClamp))
@@ -3937,8 +3891,8 @@ void ImGuiSettingsWindow::draw_ReSTIR_PT_delta_replay_panel()
 		// The shift only runs in the union domain reuse, with the spatial reuse pass
 		bool delta_replay_used = compute_ReSTIR_PT_using_SPMIS_union_domain_boolean() && restir_pt_settings.spatial_pass.do_spatial_reuse_pass;
 		if (use_delta_replay_shift && !delta_replay_used)
-			ImGui::TextWrapped("Inactive: the delta replay shift needs the union domain reuse (\"SPMIS Settings\" > \"Union domain reuse\") and the "
-							   "spatial reuse pass.");
+			ImGui::TextWrapped("Inactive: the delta replay shift needs the union domain reuse (non-defensive stochastic pairwise MIS weights, no "
+							   "temporal reuse) and the spatial reuse pass.");
 
 		ImGui::BeginDisabled(!use_delta_replay_shift || !delta_replay_used);
 
@@ -4029,8 +3983,8 @@ void ImGuiSettingsWindow::draw_ReSTIR_PT_glossy_replay_panel()
 		bool glossy_replay_used =
 			spatial_reuse_used && global_kernel_options->get_macro_value(GPUKernelCompilerOptions::RESTIR_PT_INITIAL_PATH_TREES_COUNT) == 1;
 		if (use_glossy_replay_shift && !spatial_reuse_used)
-			ImGui::TextWrapped("Inactive: the glossy replay shift needs the union domain reuse (\"SPMIS Settings\" > \"Union domain reuse\") and the "
-							   "spatial reuse pass.");
+			ImGui::TextWrapped("Inactive: the glossy replay shift needs the union domain reuse (non-defensive stochastic pairwise MIS weights, no "
+							   "temporal reuse) and the spatial reuse pass.");
 		else if (use_glossy_replay_shift && !glossy_replay_used)
 			ImGui::TextWrapped("Inactive: the glossy replay shift needs a single initial path tree (\"Initial candidates\" > \"Initial path trees count\").");
 

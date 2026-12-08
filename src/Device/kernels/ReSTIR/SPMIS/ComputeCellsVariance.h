@@ -132,8 +132,8 @@ inline ReSTIR_PT_SPMIS_ComputeCellsVariance(AtomicType<unsigned short int>* cell
 #endif // #ifndef __KERNELCC__
 
 #ifdef __KERNELCC__
-	// The grid has a fixed number of blocks: the host launches this kernel without reading the number of alive cells back, see ReSTIR_PT_SPMIS_BuildCDFs.
-	// Each block loops over the cells
+	// The grid has a fixed number of blocks: the host launches this kernel without reading the number of alive cells back. Each block loops over the
+	// cells
 	unsigned int alive_count = *cell_alive_count;
 	for (unsigned int cell_alive_index = blockIdx.x; cell_alive_index < alive_count; cell_alive_index += gridDim.x)
 	{
