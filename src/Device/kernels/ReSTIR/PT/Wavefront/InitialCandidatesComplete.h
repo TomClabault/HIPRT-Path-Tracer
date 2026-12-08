@@ -6,6 +6,12 @@
 #ifndef KERNELS_RESTIR_PT_WAVEFRONT_INITIAL_CANDIDATES_COMPLETE_H
 #define KERNELS_RESTIR_PT_WAVEFRONT_INITIAL_CANDIDATES_COMPLETE_H
 
+#ifdef __KERNELCC__
+// The deferred light PDFs are inlined into this kernel (InitialCandidatesUtils.h): its register count stays below the next allocation step with
+// them, and the deferred MIS context and the hit of the path do not go through scratch memory to reach them
+#define RESTIR_PT_DEFERRED_LIGHT_PDF_INLINING HIPRT_FORCEINLINE
+#endif
+
 #include "Device/includes/ReSTIR/PT/Wavefront/WavefrontInitialCandidates.h"
 
 #ifdef __KERNELCC__

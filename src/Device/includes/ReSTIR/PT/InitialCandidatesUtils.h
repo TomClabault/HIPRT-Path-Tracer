@@ -228,6 +228,16 @@ HIPRT_DEVICE void ReSTIR_PT_add_candidate(int bounce,
 }
 
 #if DirectLightNEEEstimator == LSS_LEARNING_TO_CLUSTER_MIS
+// Inlining attribute of the two deferred light PDFs below. A kernel chooses it by defining RESTIR_PT_DEFERRED_LIGHT_PDF_INLINING before it includes
+// this file.
+//
+// Called out of line, the PDFs receive the deferred MIS context and the hit by reference: the caller keeps both in scratch memory, written before
+// the call and read back inside it. HIPRT_FORCEINLINE avoids that traffic in the kernels whose register count stays below the next allocation step
+// with the PDFs inlined
+#ifndef RESTIR_PT_DEFERRED_LIGHT_PDF_INLINING
+#define RESTIR_PT_DEFERRED_LIGHT_PDF_INLINING HIPRT_NOINLINE
+#endif
+
 /**
  * Solid angle PDF with which the light candidates of the previous vertex sample the emissive triangle hit by the deferred BSDF candidate.
  * 0 when the lightcut of the previous vertex is unresolved: no light candidate sampled emissive geometry there.
@@ -236,10 +246,9 @@ HIPRT_DEVICE void ReSTIR_PT_add_candidate(int bounce,
  * textured material that is perfectly smooth at the hit (no light sampling, lightcut left unresolved) can be rough there. The PDF would
  * then read the lightcut data at the unresolved index, far out of bounds
  */
-// Not inlined: inlined into the initial candidates kernel, this PDF raises the register count of the kernel above an allocation step
-HIPRT_DEVICE HIPRT_NOINLINE float ReSTIR_PT_get_deferred_light_sampler_solid_angle_pdf(const HIPRTRenderData& render_data,
-																					   const NEEDeferredMISContext& nee_deferred_MIS_context,
-																					   const HitInfo& light_hit_info)
+// Not inlined by default: inlined into the initial candidates kernel, this PDF raises the register count of the kernel above an allocation step
+HIPRT_DEVICE RESTIR_PT_DEFERRED_LIGHT_PDF_INLINING float ReSTIR_PT_get_deferred_light_sampler_solid_angle_pdf(
+	const HIPRTRenderData& render_data, const NEEDeferredMISContext& nee_deferred_MIS_context, const HitInfo& light_hit_info)
 {
 	if (nee_deferred_MIS_context.last_lightcut_index == IlluminationAwareKDTreeNode::UNRESOLVED_LIGHTCUT_INDEX)
 		return 0.0f;
@@ -262,9 +271,9 @@ HIPRT_DEVICE HIPRT_NOINLINE float ReSTIR_PT_get_deferred_light_sampler_solid_ang
  * misses the scene. 0 when the lightcut of the previous vertex is unresolved: its material cannot do light sampling and no light candidate
  * sampled the envmap there
  */
-// Not inlined, for the same reason as ReSTIR_PT_get_deferred_light_sampler_solid_angle_pdf()
-HIPRT_DEVICE HIPRT_NOINLINE float ReSTIR_PT_get_deferred_envmap_cluster_probability(const HIPRTRenderData& render_data,
-																					const NEEDeferredMISContext& nee_deferred_MIS_context)
+// Not inlined by default, for the same reason as ReSTIR_PT_get_deferred_light_sampler_solid_angle_pdf()
+HIPRT_DEVICE RESTIR_PT_DEFERRED_LIGHT_PDF_INLINING float ReSTIR_PT_get_deferred_envmap_cluster_probability(
+	const HIPRTRenderData& render_data, const NEEDeferredMISContext& nee_deferred_MIS_context)
 {
 	if (nee_deferred_MIS_context.last_lightcut_index == IlluminationAwareKDTreeNode::UNRESOLVED_LIGHTCUT_INDEX)
 		return 0.0f;
