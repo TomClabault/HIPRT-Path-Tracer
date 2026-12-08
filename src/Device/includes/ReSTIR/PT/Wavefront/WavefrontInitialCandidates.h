@@ -859,9 +859,9 @@ HIPRT_DEVICE void ReSTIR_PT_wavefront_shade_path(HIPRTRenderData& render_data,
 	ReSTIRPTReservoirSample& restir_pt_initial_sample =
 		render_data.render_settings.restir_pt_settings.initial_candidates.initial_candidates_working_samples_buffer[pixel_index];
 
-	// At the secondary vertices, the deferred MIS context of the path is read and updated in place in its wavefront buffer. A local copy would be in
-	// scratch memory, because the deferred light PDF that reads it is not inlined: it would be copied from the buffer to scratch memory at the start
-	// of the vertex and back at its end
+	// At the secondary vertices, the deferred MIS context of the path is read and updated in place in its wavefront buffer: a local copy would be
+	// loaded from the buffer at the start of the vertex and stored back at its end. That copy would also live in scratch memory in a kernel where the
+	// deferred light PDF that reads it is not inlined (RESTIR_PT_DEFERRED_LIGHT_PDF_INLINING)
 	NEEDeferredMISContext primary_hit_nee_deferred_MIS_context;
 	NEEDeferredMISContext& nee_deferred_MIS_context =
 		initialize_primary_path ? primary_hit_nee_deferred_MIS_context : wavefront_nee_deferred_mis_context(render_data, pixel_index);
