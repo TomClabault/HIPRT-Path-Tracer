@@ -51,10 +51,35 @@ inline ReSTIR_PT_WavefrontInitialCandidatesTrace(HIPRTRenderData render_data, un
 	Xorshift32Generator random_number_generator(render_data.wavefront_data.path_rng_states[pixel_index]);
 	bool intersection_found = path_tracing_find_indirect_bounce_intersection(render_data, ray, trace_payload, closest_hit_info, random_number_generator);
 
+	bool terminal_path = (render_data.wavefront_data.path_state_flags[pixel_index] & WAVEFRONT_PATH_STATE_TERMINAL) != 0;
+
+#if ReSTIR_PT_InitialPathTreesCount == 1
+	// The ray of a terminal path is only traced for the emission that the last deferred BSDF candidate of the path finds. A hit on a material
+	// without emission adds no candidate: the path tree of the pixel ends here, with the random number generator still in registers. Queued for
+	// the completion kernel, the path would store its hit here and the completion kernel would load its whole state back only to end the path tree.
+	//
+	// With several path trees, the completion kernel also samples the wavelength of a dispersive hit, so that the next path tree of the pixel
+	// continues from the same random numbers: the hit must reach the completion kernel
+	if (terminal_path && intersection_found)
+	{
+		// is_emissive() is false only when the effective emission of the material (load_effective_emission()) is black everywhere on its surface
+		int material_index = render_data.buffers.material_indices[closest_hit_info.primitive_index];
+		if (!render_data.buffers.materials_buffer[material_index].is_emissive())
+		{
+			ReSTIRPTInitialCandidatesReservoir restir_pt_initial_reservoir(
+				render_data.render_settings.restir_pt_settings.initial_candidates.initial_candidates_buffer, pixel_index);
+			restir_pt_initial_reservoir.weight_sum = render_data.restir_pt_wavefront_data.path_reservoir_weight_sums[pixel_index];
+
+			ReSTIR_PT_wavefront_end_path_tree(render_data, pixel_index, 0, restir_pt_initial_reservoir, random_number_generator);
+
+			return;
+		}
+	}
+#endif // #if ReSTIR_PT_InitialPathTreesCount == 1
+
 	wavefront_store_trace_result(render_data, pixel_index, trace_payload.volume_state, closest_hit_info, intersection_found,
 								 random_number_generator.m_state.seed);
 
-	bool terminal_path = (render_data.wavefront_data.path_state_flags[pixel_index] & WAVEFRONT_PATH_STATE_TERMINAL) != 0;
 	if (!terminal_path && intersection_found)
 		// The hit is still in registers: classifying it here avoids a separate classification pass reloading the trace results.
 		// The path goes straight to the queue of the material family of its hit
