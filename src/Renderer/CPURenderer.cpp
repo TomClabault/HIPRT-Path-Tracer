@@ -1207,16 +1207,9 @@ void CPURenderer::launch_ReSTIR_PT_spmis_create_reuse_cells_pass(ReSTIRPTReservo
 
 	for (int i = 0; i < num_cells; i++)
 	{
-		// First call to count important pixels first
+		// Counts the important pixels and the non-important pixels of the cells: the offsets and sort kernels place the important pixels first
 		ReSTIR_PT_SPMIS_CountCells(all_pixels_hashes, pixels_index_in_cell, cell_pixels_counters, cell_non_zero_reservoir_counters, cell_confidence_sums,
-								   input_reservoirs, num_cells, true, i);
-	}
-
-	for (int i = 0; i < num_cells; i++)
-	{
-		// Second call to count non-important pixels
-		ReSTIR_PT_SPMIS_CountCells(all_pixels_hashes, pixels_index_in_cell, cell_pixels_counters, cell_non_zero_reservoir_counters, cell_confidence_sums,
-								   input_reservoirs, num_cells, false, i);
+								   input_reservoirs, num_cells, i);
 	}
 
 	unsigned int* cell_offsets			= spmis_data.get_buffer<ReSTIRPTSPMISDataHostBuffers::RESTIR_PT_SPMIS_CELL_OFFSETS>().data();
@@ -1224,14 +1217,14 @@ void CPURenderer::launch_ReSTIR_PT_spmis_create_reuse_cells_pass(ReSTIRPTReservo
 
 	for (int i = 0; i < num_cells; i++)
 	{
-		ReSTIR_PT_SPMIS_ComputeOffsets(cell_pixels_counters, cell_global_offset_counter, cell_offsets, num_cells, i);
+		ReSTIR_PT_SPMIS_ComputeOffsets(cell_pixels_counters, cell_non_zero_reservoir_counters, cell_global_offset_counter, cell_offsets, num_cells, i);
 	}
 
 	unsigned int* pixel_indices_sorted = spmis_data.get_buffer<ReSTIRPTSPMISDataHostBuffers::RESTIR_PT_SPMIS_PIXEL_INDICES_SORTED>().data();
 
 	for (int i = 0; i < num_cells; i++)
 	{
-		ReSTIR_PT_SPMIS_Sort(all_pixels_hashes, pixels_index_in_cell, cell_offsets, pixel_indices_sorted, num_cells, i);
+		ReSTIR_PT_SPMIS_Sort(all_pixels_hashes, pixels_index_in_cell, cell_non_zero_reservoir_counters, cell_offsets, pixel_indices_sorted, num_cells, i);
 	}
 
 	unsigned int* cell_alive_list = spmis_data.get_buffer<ReSTIRPTSPMISDataHostBuffers::RESTIR_PT_SPMIS_CELL_ALIVE_LIST>().data();

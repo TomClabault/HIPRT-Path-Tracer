@@ -11,6 +11,8 @@
 #include "HostDeviceCommon/ReSTIR/ReSTIRPTSPMISUnionDomainSettings.h"
 
 static constexpr unsigned int RESTIR_PT_SPMIS_REUSE_CELL_CACHE_SIZE = 4;
+// Bit set in the index in cell of the pixels with a zero reservoir: see ReSTIRPTSPMISSettings::all_pixels_index_in_cell
+static constexpr unsigned int RESTIR_PT_SPMIS_ZERO_RESERVOIR_INDEX_IN_CELL_FLAG = 0x80000000u;
 
 struct ReSTIRPTSPMISSettings
 {
@@ -55,7 +57,11 @@ struct ReSTIRPTSPMISSettings
 	unsigned int* all_pixel_hashes						 = nullptr;
 	AtomicType<unsigned int>* all_pixel_hashes_checksums = nullptr;
 
-	// For each pixel, the index in its hash cell
+	// For each pixel, the index in its hash cell.
+	//
+	// A pixel with a non-zero reservoir (important pixel) holds its index in the cell. A pixel with a zero reservoir holds its index among the zero
+	// reservoirs of the cell, with RESTIR_PT_SPMIS_ZERO_RESERVOIR_INDEX_IN_CELL_FLAG set: its index in the cell is that index plus
+	// cell_non_zero_reservoir_counters[cell_index]
 	unsigned int* all_pixels_index_in_cell = nullptr;
 	// For each pixel, the indices of pixels whose reuse cells can be reused from. These are precomputed to avoid having to do an expensive reuse cell search
 	// each frame.

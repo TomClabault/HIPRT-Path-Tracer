@@ -894,27 +894,24 @@ void ReSTIRPTRenderPass::launch_spmis_create_reuse_cells_pass(HIPRTRenderData& r
 	unsigned int* all_pixels_hashes = spmis_data.m_spmis_data.get_buffer<ReSTIRPTSPMISDataHostBuffers::RESTIR_PT_SPMIS_ALL_PIXEL_HASHES>().get_device_pointer();
 	unsigned int* all_pixels_index_in_cell =
 		spmis_data.m_spmis_data.get_buffer<ReSTIRPTSPMISDataHostBuffers::RESTIR_PT_SPMIS_ALL_PIXEL_INDEX_IN_CELL>().get_device_pointer();
-	bool count_important			= true; // We want to count the important pixels first so that they are sorted at the beginning of their cell
+	// The important pixels are numbered first in their cell so that they are sorted at the beginning of their cell. The non-important pixels are
+	// numbered among themselves by the same launch: the offsets and sort kernels place them after the important ones in their cell
 	void* count_cells_launch_args[] = { &all_pixels_hashes,	   &all_pixels_index_in_cell, &cell_counters, &cell_non_zero_reservoir_counters,
-										&cell_confidence_sums, &input_reservoirs,		  &num_cells,	  &count_important };
-	m_kernels[ReSTIRPTRenderPass::RESTIR_PT_SPMIS_COUNT_CELLS_KERNEL_ID]->launch_asynchronous(KernelBlockWidthHeight, 1, num_cells, 1, count_cells_launch_args,
-																							  m_renderer->get_main_stream());
-
-	// And then a second call counting the non-important pixels so that they are sorted after the important ones in their cell
-	count_important = false;
+										&cell_confidence_sums, &input_reservoirs,		  &num_cells };
 	m_kernels[ReSTIRPTRenderPass::RESTIR_PT_SPMIS_COUNT_CELLS_KERNEL_ID]->launch_asynchronous(KernelBlockWidthHeight, 1, num_cells, 1, count_cells_launch_args,
 																							  m_renderer->get_main_stream());
 
 	unsigned int* cell_global_offset_counter =
 		spmis_data.m_spmis_data.get_buffer<ReSTIRPTSPMISDataHostBuffers::RESTIR_PT_SPMIS_CELL_GLOBAL_OFFSET_COUNTER>().get_device_pointer();
 	unsigned int* cell_offsets			= spmis_data.m_spmis_data.get_buffer<ReSTIRPTSPMISDataHostBuffers::RESTIR_PT_SPMIS_CELL_OFFSETS>().get_device_pointer();
-	void* compute_offsets_launch_args[] = { &cell_counters, &cell_global_offset_counter, &cell_offsets, &num_cells };
+	void* compute_offsets_launch_args[] = { &cell_counters, &cell_non_zero_reservoir_counters, &cell_global_offset_counter, &cell_offsets, &num_cells };
 	m_kernels[ReSTIRPTRenderPass::RESTIR_PT_SPMIS_COMPUTE_OFFSETS_KERNEL_ID]->launch_asynchronous(KernelBlockWidthHeight, 1, num_cells, 1,
 																								  compute_offsets_launch_args, m_renderer->get_main_stream());
 
 	unsigned int* pixel_indices_sorted =
 		spmis_data.m_spmis_data.get_buffer<ReSTIRPTSPMISDataHostBuffers::RESTIR_PT_SPMIS_PIXEL_INDICES_SORTED>().get_device_pointer();
-	void* sort_launch_args[] = { &all_pixels_hashes, &all_pixels_index_in_cell, &cell_offsets, &pixel_indices_sorted, &num_cells };
+	void* sort_launch_args[] = { &all_pixels_hashes, &all_pixels_index_in_cell, &cell_non_zero_reservoir_counters,
+								 &cell_offsets,		 &pixel_indices_sorted,		&num_cells };
 	m_kernels[ReSTIRPTRenderPass::RESTIR_PT_SPMIS_SORT_KERNEL_ID]->launch_asynchronous(KernelBlockWidthHeight, 1, num_cells, 1, sort_launch_args,
 																					   m_renderer->get_main_stream());
 
