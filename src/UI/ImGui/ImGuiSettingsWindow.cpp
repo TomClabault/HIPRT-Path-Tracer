@@ -3269,10 +3269,8 @@ void ImGuiSettingsWindow::draw_ReSTIR_PT_neighbor_heuristics_panel()
 	static bool use_plane_distance_heuristic_backup = restir_pt_settings.neighbor_similarity_settings.use_plane_distance_heuristic;
 	static bool use_roughness_heuristic_backup		= restir_pt_settings.neighbor_similarity_settings.use_roughness_similarity_heuristic;
 
-	static bool use_neighbor_sample_point_roughness_heuristic_backup = false;
-	static bool use_jacobian_heuristic_backup						 = false;
-	use_neighbor_sample_point_roughness_heuristic_backup			 = restir_pt_settings.use_neighbor_sample_point_roughness_heuristic;
-	use_jacobian_heuristic_backup									 = restir_pt_settings.use_jacobian_rejection_heuristic;
+	static bool use_jacobian_heuristic_backup = false;
+	use_jacobian_heuristic_backup			  = restir_pt_settings.use_jacobian_rejection_heuristic;
 
 	if (ImGui::Checkbox("Use Heuristics for neighbor rejection", &use_heuristics_at_all))
 	{
@@ -3287,11 +3285,9 @@ void ImGuiSettingsWindow::draw_ReSTIR_PT_neighbor_heuristics_panel()
 			restir_pt_settings.neighbor_similarity_settings.use_plane_distance_heuristic	   = false;
 			restir_pt_settings.neighbor_similarity_settings.use_roughness_similarity_heuristic = false;
 
-			use_jacobian_heuristic_backup						 = restir_pt_settings.use_jacobian_rejection_heuristic;
-			use_neighbor_sample_point_roughness_heuristic_backup = restir_pt_settings.use_neighbor_sample_point_roughness_heuristic;
+			use_jacobian_heuristic_backup = restir_pt_settings.use_jacobian_rejection_heuristic;
 
-			restir_pt_settings.use_jacobian_rejection_heuristic				 = false;
-			restir_pt_settings.use_neighbor_sample_point_roughness_heuristic = false;
+			restir_pt_settings.use_jacobian_rejection_heuristic = false;
 		}
 		else
 		{
@@ -3300,8 +3296,7 @@ void ImGuiSettingsWindow::draw_ReSTIR_PT_neighbor_heuristics_panel()
 			restir_pt_settings.neighbor_similarity_settings.use_plane_distance_heuristic	   = use_plane_distance_heuristic_backup;
 			restir_pt_settings.neighbor_similarity_settings.use_roughness_similarity_heuristic = use_roughness_heuristic_backup;
 
-			restir_pt_settings.use_jacobian_rejection_heuristic				 = use_jacobian_heuristic_backup;
-			restir_pt_settings.use_neighbor_sample_point_roughness_heuristic = use_neighbor_sample_point_roughness_heuristic_backup;
+			restir_pt_settings.use_jacobian_rejection_heuristic = use_jacobian_heuristic_backup;
 		}
 
 		m_render_window->set_render_dirty(true);
@@ -3381,24 +3376,6 @@ void ImGuiSettingsWindow::draw_ReSTIR_PT_neighbor_heuristics_panel()
 				m_render_window->set_render_dirty(true);
 			}
 		}
-		ImGui::TreePop();
-		ImGui::Dummy(ImVec2(0.0f, 10.0f));
-
-		if (ImGui::Checkbox("Use sample point roughness heuristic", &restir_pt_settings.use_neighbor_sample_point_roughness_heuristic))
-			m_render_window->set_render_dirty(true);
-		ImGuiRenderer::show_help_marker(
-			"If the roughness of the neighbor's sample point is lower than this threshold, the neighbor "
-			"won't be reused\n"
-			"If the neighbor's sample point's roughness is higher than the threshold, it can be reused.\n"
-			"This is pretty much necessary to avoid \"bias\" (although this isn't stricly bias, more like extremely "
-			"high variance) when the primary hit (visible point) is on a rough surface and the secondary hit (sample point) is on a "
-			"specular surface: a rough primary hit bouncing into a window / mirror for example.");
-
-		ImGui::TreePush("Sample point roughness heuristic tree");
-
-		if (restir_pt_settings.use_neighbor_sample_point_roughness_heuristic)
-			if (ImGui::SliderFloat("Min. neighbor roughness", &restir_pt_settings.neighbor_sample_point_roughness_threshold, 0.0f, 1.0f))
-				m_render_window->set_render_dirty(true);
 		ImGui::TreePop();
 		// ReSTIR heuristics tree
 		ImGui::TreePop();

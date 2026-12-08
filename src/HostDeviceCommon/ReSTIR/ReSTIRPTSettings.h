@@ -161,9 +161,6 @@ struct ReSTIRPTSettings
 		use_jacobian_rejection_heuristic = false;
 		jacobian_rejection_threshold	 = 15.0f;
 
-		use_neighbor_sample_point_roughness_heuristic = false;
-		neighbor_sample_point_roughness_threshold	  = 0.1f;
-
 		// Very very small m-cap to avoid correlations
 		m_cap = 1;
 
@@ -208,13 +205,6 @@ struct ReSTIRPTSettings
 
 	ReSTIRPTDebugView debug_view;
 	float debug_view_scale_factor;
-
-	// If a neighbor has its sample point on a glossy surface, we don't want to reuse
-	// that sample with the reconnection shift if it is below a given roughness threshold because
-	// the BSDF at the neighbor's glossy sample point is going to evaluate to 0 anyways if we change
-	// its view direction
-	bool use_neighbor_sample_point_roughness_heuristic;
-	float neighbor_sample_point_roughness_threshold;
 
 	bool use_jacobian_rejection_heuristic;
 
