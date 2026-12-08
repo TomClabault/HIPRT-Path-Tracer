@@ -208,6 +208,16 @@ HIPRT_DEVICE void fix_backfacing_normals(HitInfo& hit_info, const float3_t& view
 	}
 }
 
+// Inlining attribute of get_surface_normals_at_point() below, left to the compiler by default. A kernel chooses it by defining
+// SURFACE_NORMALS_AT_POINT_INLINING before it includes this file.
+//
+// Called out of line, the function receives the point, its texcoords, the view direction and the hit by reference: the caller keeps them in
+// scratch memory, written before the call and read back after it. HIPRT_FORCEINLINE avoids that traffic, with one copy of the function per call
+// site of the kernel
+#ifndef SURFACE_NORMALS_AT_POINT_INLINING
+#define SURFACE_NORMALS_AT_POINT_INLINING
+#endif
+
 /**
  * Computes the geometric and shading normals of the surface at 'point', a point of the triangle 'primitive_index', as trace_main_path_ray() computes
  * them for a hit at that point seen from 'view_direction' (pointing away from the surface): full precision normals, not the quantized normals of a
@@ -215,12 +225,12 @@ HIPRT_DEVICE void fix_backfacing_normals(HitInfo& hit_info, const float3_t& view
  *
  * 'interpolated_texcoords' are the texcoords of the surface at 'point' (normal mapping)
  */
-HIPRT_DEVICE void get_surface_normals_at_point(const HIPRTRenderData& render_data,
-											   int primitive_index,
-											   const float3_t& point,
-											   const float2_t& interpolated_texcoords,
-											   const float3_t& view_direction,
-											   HitInfo& out_hit_info)
+HIPRT_DEVICE SURFACE_NORMALS_AT_POINT_INLINING void get_surface_normals_at_point(const HIPRTRenderData& render_data,
+																				 int primitive_index,
+																				 const float3_t& point,
+																				 const float2_t& interpolated_texcoords,
+																				 const float3_t& view_direction,
+																				 HitInfo& out_hit_info)
 {
 	TriangleIndices triangle_vertex_indices = load_triangle_vertex_indices(render_data.buffers.triangles_indices, primitive_index);
 	TriangleTexcoords triangle_texcoords	= load_triangle_texcoords(render_data.buffers.texcoords, triangle_vertex_indices);

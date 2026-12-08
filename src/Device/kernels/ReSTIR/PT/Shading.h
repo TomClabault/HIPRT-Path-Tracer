@@ -6,6 +6,12 @@
 #ifndef KERNELS_RESTIR_PT_SHADING_H
 #define KERNELS_RESTIR_PT_SHADING_H
 
+#ifdef __KERNELCC__
+// The normals of the reconnection vertex are computed inline in this kernel (Intersect.h): the reconnection vertex and its hit do not go through
+// scratch memory to reach the function
+#define SURFACE_NORMALS_AT_POINT_INLINING HIPRT_FORCEINLINE
+#endif
+
 #include "Device/includes/FixIntellisense.h"
 #include "Device/includes/Hash.h"
 #include "Device/includes/HashGrid.h"
