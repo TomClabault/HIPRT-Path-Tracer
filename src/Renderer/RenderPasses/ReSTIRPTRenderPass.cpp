@@ -51,6 +51,11 @@ const std::string ReSTIRPTRenderPass::RESTIR_PT_GLOSSY_REPLAY_COMBINE_KERNEL_ID	
 
 const std::string ReSTIRPTRenderPass::RESTIR_PT_NEIGHBOR_BUDGET_SWITCH_MEASURE_KERNEL_ID = "ReSTIR PT - Neighbor Budget Switch Measure";
 
+const std::string ReSTIRPTRenderPass::RESTIR_PT_WAVEFRONT_SHADE_PRIMARY_NO_TRAINING_SAMPLES_KERNEL_ID =
+	"ReSTIR PT - Wavefront Initial candidates - Shade Primary - No training samples";
+const std::string ReSTIRPTRenderPass::RESTIR_PT_WAVEFRONT_SHADE_NO_TRAINING_SAMPLES_KERNEL_ID =
+	"ReSTIR PT - Wavefront Initial candidates - Shade - No training samples";
+
 const std::unordered_map<std::string, std::string> ReSTIRPTRenderPass::KERNEL_FUNCTION_NAMES = {
 	{ RESTIR_PT_TEMPORAL_REUSE_KERNEL_ID, "ReSTIR_PT_TemporalReuse" },
 	{ RESTIR_PT_SPATIAL_REUSE_KERNEL_ID, "ReSTIR_PT_SpatialReuse" },
@@ -128,6 +133,19 @@ ReSTIRPTRenderPass::ReSTIRPTRenderPass(GPURenderer* renderer, std::shared_ptr<GP
 	m_kernels[RESTIR_PT_WAVEFRONT_SHADE_KERNEL_ID]->set_kernel_file_path(DEVICE_KERNELS_DIRECTORY "/ReSTIR/PT/Wavefront/InitialCandidatesShade.h");
 	m_kernels[RESTIR_PT_WAVEFRONT_SHADE_KERNEL_ID]->set_kernel_function_name("ReSTIR_PT_WavefrontInitialCandidatesShade");
 
+	// Same kernel functions as the two shading kernels above, compiled without the training sample appends below
+	m_kernels[RESTIR_PT_WAVEFRONT_SHADE_PRIMARY_NO_TRAINING_SAMPLES_KERNEL_ID] =
+		std::make_shared<GPUKernel>(this->get_name() + "::" + RESTIR_PT_WAVEFRONT_SHADE_PRIMARY_NO_TRAINING_SAMPLES_KERNEL_ID);
+	m_kernels[RESTIR_PT_WAVEFRONT_SHADE_PRIMARY_NO_TRAINING_SAMPLES_KERNEL_ID]->set_kernel_file_path(DEVICE_KERNELS_DIRECTORY
+																									 "/ReSTIR/PT/Wavefront/InitialCandidatesShadePrimary.h");
+	m_kernels[RESTIR_PT_WAVEFRONT_SHADE_PRIMARY_NO_TRAINING_SAMPLES_KERNEL_ID]->set_kernel_function_name("ReSTIR_PT_WavefrontInitialCandidatesShadePrimary");
+
+	m_kernels[RESTIR_PT_WAVEFRONT_SHADE_NO_TRAINING_SAMPLES_KERNEL_ID] =
+		std::make_shared<GPUKernel>(this->get_name() + "::" + RESTIR_PT_WAVEFRONT_SHADE_NO_TRAINING_SAMPLES_KERNEL_ID);
+	m_kernels[RESTIR_PT_WAVEFRONT_SHADE_NO_TRAINING_SAMPLES_KERNEL_ID]->set_kernel_file_path(DEVICE_KERNELS_DIRECTORY
+																							 "/ReSTIR/PT/Wavefront/InitialCandidatesShade.h");
+	m_kernels[RESTIR_PT_WAVEFRONT_SHADE_NO_TRAINING_SAMPLES_KERNEL_ID]->set_kernel_function_name("ReSTIR_PT_WavefrontInitialCandidatesShade");
+
 	m_kernels[RESTIR_PT_WAVEFRONT_TRACE_KERNEL_ID] = std::make_shared<GPUKernel>(this->get_name() + "::" + RESTIR_PT_WAVEFRONT_TRACE_KERNEL_ID);
 	m_kernels[RESTIR_PT_WAVEFRONT_TRACE_KERNEL_ID]->set_kernel_file_path(DEVICE_KERNELS_DIRECTORY "/ReSTIR/PT/Wavefront/InitialCandidatesTrace.h");
 	m_kernels[RESTIR_PT_WAVEFRONT_TRACE_KERNEL_ID]->set_kernel_function_name("ReSTIR_PT_WavefrontInitialCandidatesTrace");
@@ -145,13 +163,22 @@ ReSTIRPTRenderPass::ReSTIRPTRenderPass(GPURenderer* renderer, std::shared_ptr<GP
 		m_kernels[kernel_id]->synchronize_options_with(m_compiler_options, GPURenderer::KERNEL_OPTIONS_NOT_SYNCHRONIZED);
 
 	// The shading kernels trace the shadow rays of their light candidates
-	for (const std::string& kernel_id : { RESTIR_PT_WAVEFRONT_SHADE_PRIMARY_KERNEL_ID, RESTIR_PT_WAVEFRONT_SHADE_KERNEL_ID })
+	for (const std::string& kernel_id :
+		 { RESTIR_PT_WAVEFRONT_SHADE_PRIMARY_KERNEL_ID, RESTIR_PT_WAVEFRONT_SHADE_KERNEL_ID, RESTIR_PT_WAVEFRONT_SHADE_PRIMARY_NO_TRAINING_SAMPLES_KERNEL_ID,
+		   RESTIR_PT_WAVEFRONT_SHADE_NO_TRAINING_SAMPLES_KERNEL_ID })
 	{
 		GPUKernelCompilerOptions& kernel_options = m_kernels[kernel_id]->get_kernel_options();
 
 		kernel_options.set_macro_value(GPUKernelCompilerOptions::USE_SHARED_STACK_BVH_TRAVERSAL, KERNEL_OPTION_TRUE);
 		kernel_options.set_macro_value(GPUKernelCompilerOptions::SHARED_STACK_BVH_TRAVERSAL_SIZE, 16);
 	}
+
+	// Skipping the training sample appends at runtime keeps their loads, stores and registers in the kernel: these variants, launched once no pass
+	// reads the training samples, are compiled without the appends
+	for (const std::string& kernel_id :
+		 { RESTIR_PT_WAVEFRONT_SHADE_PRIMARY_NO_TRAINING_SAMPLES_KERNEL_ID, RESTIR_PT_WAVEFRONT_SHADE_NO_TRAINING_SAMPLES_KERNEL_ID })
+		m_kernels[kernel_id]->get_kernel_options().set_macro_value(GPUKernelCompilerOptions::ILLUMINATION_AWARE_KD_TREE_TRAINING_SAMPLE_APPENDS,
+																   KERNEL_OPTION_FALSE);
 
 	m_kernels[RESTIR_PT_WAVEFRONT_TRACE_KERNEL_ID]->get_kernel_options().set_macro_value(GPUKernelCompilerOptions::USE_SHARED_STACK_BVH_TRAVERSAL,
 																						 KERNEL_OPTION_TRUE);
@@ -384,6 +411,8 @@ std::vector<std::string> ReSTIRPTRenderPass::get_wavefront_kernel_ids()
 
 	kernel_ids.push_back(RESTIR_PT_WAVEFRONT_SHADE_PRIMARY_KERNEL_ID);
 	kernel_ids.push_back(RESTIR_PT_WAVEFRONT_SHADE_KERNEL_ID);
+	kernel_ids.push_back(RESTIR_PT_WAVEFRONT_SHADE_PRIMARY_NO_TRAINING_SAMPLES_KERNEL_ID);
+	kernel_ids.push_back(RESTIR_PT_WAVEFRONT_SHADE_NO_TRAINING_SAMPLES_KERNEL_ID);
 	kernel_ids.push_back(RESTIR_PT_WAVEFRONT_TRACE_KERNEL_ID);
 	kernel_ids.push_back(RESTIR_PT_WAVEFRONT_COMPLETE_KERNEL_ID);
 	kernel_ids.push_back(RESTIR_PT_WAVEFRONT_NEE_DEFERRED_MIS_CONTEXT_SIZE_KERNEL_ID);
@@ -811,9 +840,17 @@ void ReSTIRPTRenderPass::launch_initial_candidates_pass(HIPRTRenderData& render_
 	// Every kernel of the initial candidates runs on the main stream
 	m_wavefront_common.prepare_render_data(render_data);
 
-	m_wavefront_common.upload_render_data(*m_kernels[RESTIR_PT_WAVEFRONT_SHADE_PRIMARY_KERNEL_ID], "RESTIR_PT_WAVEFRONT_SHADE_PRIMARY_RENDER_DATA",
-										  main_stream);
-	m_wavefront_common.upload_render_data(*m_kernels[RESTIR_PT_WAVEFRONT_SHADE_KERNEL_ID], "RESTIR_PT_WAVEFRONT_SHADE_RENDER_DATA", main_stream);
+	// Once no pass reads the training samples of the sample, the variants of the shading kernels compiled without the training sample appends
+	// shade the paths
+	bool training_samples_appended =
+		render_data.kd_tree_device.core.training_sample_appends_enabled || render_data.kd_tree_device.learning_to_cluster.training_sample_appends_enabled;
+	const std::string& shade_primary_kernel_id =
+		training_samples_appended ? RESTIR_PT_WAVEFRONT_SHADE_PRIMARY_KERNEL_ID : RESTIR_PT_WAVEFRONT_SHADE_PRIMARY_NO_TRAINING_SAMPLES_KERNEL_ID;
+	const std::string& shade_secondary_kernel_id =
+		training_samples_appended ? RESTIR_PT_WAVEFRONT_SHADE_KERNEL_ID : RESTIR_PT_WAVEFRONT_SHADE_NO_TRAINING_SAMPLES_KERNEL_ID;
+
+	m_wavefront_common.upload_render_data(*m_kernels[shade_primary_kernel_id], "RESTIR_PT_WAVEFRONT_SHADE_PRIMARY_RENDER_DATA", main_stream);
+	m_wavefront_common.upload_render_data(*m_kernels[shade_secondary_kernel_id], "RESTIR_PT_WAVEFRONT_SHADE_RENDER_DATA", main_stream);
 	m_wavefront_common.upload_render_data(*m_kernels[RESTIR_PT_WAVEFRONT_TRACE_KERNEL_ID], "RESTIR_PT_WAVEFRONT_TRACE_RENDER_DATA", main_stream);
 	m_wavefront_common.upload_render_data(*m_kernels[RESTIR_PT_WAVEFRONT_COMPLETE_KERNEL_ID], "RESTIR_PT_WAVEFRONT_COMPLETE_RENDER_DATA", main_stream);
 
@@ -833,7 +870,7 @@ void ReSTIRPTRenderPass::launch_initial_candidates_pass(HIPRTRenderData& render_
 			void* shade_launch_args[] = { &bounce_count, &path_tree_index };
 
 			// At bounce 0, the camera rays pass has appended the primary hits to the material family queues
-			const std::string& shade_kernel_id = bounce_index == 0 ? RESTIR_PT_WAVEFRONT_SHADE_PRIMARY_KERNEL_ID : RESTIR_PT_WAVEFRONT_SHADE_KERNEL_ID;
+			const std::string& shade_kernel_id = bounce_index == 0 ? shade_primary_kernel_id : shade_secondary_kernel_id;
 			m_kernels[shade_kernel_id]->launch_asynchronous_3D_block_count(shade_block_count, 1, 1, KernelWorkgroupThreadCount, 1, 1, shade_launch_args,
 																		   main_stream);
 

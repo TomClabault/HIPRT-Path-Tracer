@@ -8,6 +8,7 @@
 
 #include "Device/includes/IlluminationAwareKDTree/IlluminationAwareKDTreeLearningToClusterDevice.h"
 #include "Device/includes/IlluminationAwareKDTree/IlluminationAwareKDTreeNodeDevice.h"
+#include "HostDeviceCommon/KernelOptions/IlluminationAwareKDTreeOptions.h"
 
 struct IlluminationAwareKDTreeLearningToClusterTrainingSample
 {
@@ -35,6 +36,8 @@ HIPRT_DEVICE HIPRT_INLINE unsigned int IlluminationAwareKDTreeLearningToClusterD
 	const IlluminationAwareKDTreeLearningToClusterTrainingSample& sample)
 {
 #if DirectLightSamplingStrategy != LSS_BASE_LIGHT_TREE_SG || !DIRECT_LIGHT_NEE_IS_LEARNING_TO_CLUSTER(DirectLightNEEEstimator)
+	return training_sample_capacity;
+#elif IlluminationAwareKDTreeTrainingSampleAppends == KERNEL_OPTION_FALSE
 	return training_sample_capacity;
 #endif
 

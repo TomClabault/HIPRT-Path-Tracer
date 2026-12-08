@@ -85,6 +85,10 @@ public:
 	static const std::string RESTIR_PT_RENDER_PASS_NAME;
 	static const std::string RESTIR_PT_WAVEFRONT_SHADE_PRIMARY_KERNEL_ID;
 	static const std::string RESTIR_PT_WAVEFRONT_SHADE_KERNEL_ID;
+	// Variants of the shading kernels compiled without the training sample appends of the illumination-aware KD-tree and of learning to
+	// cluster, launched once no pass reads the training samples
+	static const std::string RESTIR_PT_WAVEFRONT_SHADE_PRIMARY_NO_TRAINING_SAMPLES_KERNEL_ID;
+	static const std::string RESTIR_PT_WAVEFRONT_SHADE_NO_TRAINING_SAMPLES_KERNEL_ID;
 	static const std::string RESTIR_PT_WAVEFRONT_TRACE_KERNEL_ID;
 	static const std::string RESTIR_PT_WAVEFRONT_COMPLETE_KERNEL_ID;
 	static const std::string RESTIR_PT_WAVEFRONT_NEE_DEFERRED_MIS_CONTEXT_SIZE_KERNEL_ID;

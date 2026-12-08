@@ -22,6 +22,7 @@
 const std::unordered_set<std::string> GPURenderer::KERNEL_OPTIONS_NOT_SYNCHRONIZED = {
 	GPUKernelCompilerOptions::USE_SHARED_STACK_BVH_TRAVERSAL,
 	GPUKernelCompilerOptions::SHARED_STACK_BVH_TRAVERSAL_SIZE,
+	GPUKernelCompilerOptions::ILLUMINATION_AWARE_KD_TREE_TRAINING_SAMPLE_APPENDS,
 };
 
 const std::string GPURenderer::ALL_RENDER_PASSES_TIME_KEY	= "FullFrameTime";

@@ -356,6 +356,8 @@ struct IlluminationAwareKDTreeCoreDevice
 		return training_sample_capacity;
 #elif !DIRECT_LIGHT_NEE_IS_LEARNING_TO_CLUSTER(DirectLightNEEEstimator)
 		return training_sample_capacity;
+#elif IlluminationAwareKDTreeTrainingSampleAppends == KERNEL_OPTION_FALSE
+		return training_sample_capacity;
 #endif
 
 		// No kernel reads the training samples of the current sample: appending would only cost the atomics and the stores

@@ -50,6 +50,15 @@
  */
 #define IlluminationAwareKDTreeDebugMode ILLUMINATION_AWARE_KD_TREE_DEBUG_MODE_NO_DEBUG
 
+/**
+ * Whether a kernel can append the training samples of the illumination-aware KD-tree and of learning to cluster.
+ *
+ * KERNEL_OPTION_FALSE compiles the appends out of the kernel. A kernel that keeps the appends and skips them at runtime once no pass reads the
+ * training samples still keeps their loads, stores and registers: the kernels that append training samples can have a second variant
+ * compiled with KERNEL_OPTION_FALSE, launched after the training has ended
+ */
+#define IlluminationAwareKDTreeTrainingSampleAppends KERNEL_OPTION_TRUE
+
 #endif // #ifndef __KERNELCC__
 
 #endif // #ifndef HOST_DEVICE_COMMON_ILLUMINATION_AWARE_KD_TREE_OPTIONS_H
