@@ -6,6 +6,12 @@
 #ifndef DEVICE_RESTIR_PT_DELTA_REPLAY_MIRROR_G_BUFFER_H
 #define DEVICE_RESTIR_PT_DELTA_REPLAY_MIRROR_G_BUFFER_H
 
+#ifdef __KERNELCC__
+// The mirror ray is traced inline in this kernel (Intersect.h): the kernel traces it from a single call site, and the ray payload, the hit and the
+// random number generator of the pixel do not go through scratch memory to reach it
+#define TRACE_MAIN_PATH_RAY_INLINING HIPRT_FORCEINLINE
+#endif
+
 #include "Device/includes/FixIntellisense.h"
 #include "Device/includes/Hash.h"
 #include "Device/includes/Intersect.h"
@@ -50,7 +56,10 @@ extern "C"
 {
 	HIPRT_DEVICE __constant__ unsigned char RESTIR_PT_RENDER_DATA[sizeof(HIPRTRenderData)];
 }
-GLOBAL_KERNEL_SIGNATURE(void) __launch_bounds__(64) ReSTIR_PT_DeltaReplayMirrorGBuffer()
+// The kernel does not declare the 64 threads of its 8 x 8 blocks with __launch_bounds__(64): declared, they let the compiler use up to 256 VGPRs,
+// enough of which the kernel uses to run at 6 waves per SIMD. Most of its time is its closest-hit ray, which is faster with the 8 waves per SIMD of
+// the 192 VGPRs of a 1024-thread block than with fewer spilled registers
+GLOBAL_KERNEL_SIGNATURE(void) ReSTIR_PT_DeltaReplayMirrorGBuffer()
 #else  // #ifdef __KERNELCC__
 GLOBAL_KERNEL_SIGNATURE(void) inline ReSTIR_PT_DeltaReplayMirrorGBuffer(HIPRTRenderData render_data, int x, int y)
 #endif // #ifdef __KERNELCC__

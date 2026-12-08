@@ -303,15 +303,25 @@ HIPRT_DEVICE hiprtHit intersect_scene_cpu(
 }
 #endif // #ifndef __KERNELCC__
 
+// Inlining attribute of the two trace_main_path_ray() below, left to the compiler by default. A kernel chooses it by defining
+// TRACE_MAIN_PATH_RAY_INLINING before it includes this file.
+//
+// Called out of line, the functions receive the ray payload (or its volume state), the hit and the random number generator by reference: the
+// caller keeps them in scratch memory, written before the call and read back after it. HIPRT_FORCEINLINE avoids that traffic in a kernel that
+// traces its main path rays from a single call site
+#ifndef TRACE_MAIN_PATH_RAY_INLINING
+#define TRACE_MAIN_PATH_RAY_INLINING
+#endif
+
 /**
  * Returns true if a hit was found, false otherwise
  */
-HIPRT_DEVICE bool trace_main_path_ray(const HIPRTRenderData& render_data,
-									  hiprtRay ray,
-									  RayVolumeState& in_out_volume_state,
-									  HitInfo& out_hit_info,
-									  int last_hit_primitive_index,
-									  Xorshift32Generator& random_number_generator)
+HIPRT_DEVICE TRACE_MAIN_PATH_RAY_INLINING bool trace_main_path_ray(const HIPRTRenderData& render_data,
+																   hiprtRay ray,
+																   RayVolumeState& in_out_volume_state,
+																   HitInfo& out_hit_info,
+																   int last_hit_primitive_index,
+																   Xorshift32Generator& random_number_generator)
 {
 #ifdef __KERNELCC__
 	if (render_data.GPU_BVH == nullptr)
@@ -381,12 +391,12 @@ HIPRT_DEVICE bool trace_main_path_ray(const HIPRTRenderData& render_data,
 	return hit.hasHit();
 }
 
-HIPRT_DEVICE bool trace_main_path_ray(const HIPRTRenderData& render_data,
-									  hiprtRay ray,
-									  RayPayload& in_out_ray_payload,
-									  HitInfo& out_hit_info,
-									  int last_hit_primitive_index,
-									  Xorshift32Generator& random_number_generator)
+HIPRT_DEVICE TRACE_MAIN_PATH_RAY_INLINING bool trace_main_path_ray(const HIPRTRenderData& render_data,
+																   hiprtRay ray,
+																   RayPayload& in_out_ray_payload,
+																   HitInfo& out_hit_info,
+																   int last_hit_primitive_index,
+																   Xorshift32Generator& random_number_generator)
 {
 	bool intersection_found =
 		trace_main_path_ray(render_data, ray, in_out_ray_payload.volume_state, out_hit_info, last_hit_primitive_index, random_number_generator);
