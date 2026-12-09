@@ -3923,6 +3923,18 @@ void ImGuiSettingsWindow::draw_ReSTIR_PT_delta_replay_panel()
 			m_render_window->set_render_dirty(true);
 		ImGuiRenderer::show_help_marker("Neighbor count of the reuse passes of the levels, 0 for the one of the union domain reuse.");
 
+		// The canonical MIS weight uses at most RESTIR_PT_SPMIS_UNION_DOMAIN_USTAT_MAX_PROBES pixels in total: the group count is kept within that maximum
+		int max_level_canonical_group_count = RESTIR_PT_SPMIS_UNION_DOMAIN_USTAT_MAX_PROBES / RESTIR_PT_SPMIS_UNION_DOMAIN_MIS_GROUP_SIZE;
+		if (ImGui::SliderInt("Level canonical group count", &delta_replay_settings.level_canonical_group_count, 0, max_level_canonical_group_count, "%d",
+							 ImGuiSliderFlags_AlwaysClamp))
+			m_render_window->set_render_dirty(true);
+		ImGuiRenderer::show_help_marker("Canonical group count of the reuse passes of the levels, 0 for the one of the union domain reuse.");
+
+		if (ImGui::SliderInt("Level total neighbor budget", &delta_replay_settings.level_total_neighbor_budget, 0, 256, "%d", ImGuiSliderFlags_AlwaysClamp))
+			m_render_window->set_render_dirty(true);
+		ImGuiRenderer::show_help_marker("Total neighbor budget of the reuse passes of the levels, 0 for the one of the union domain reuse (the switched "
+										"neighbor budget where the automatic switch of the budget picks it).");
+
 		if (ImGui::SliderFloat("Automatic switch threshold", &delta_replay_settings.auto_minimum_reused_share, 0.0f, 1.0f, "%.3f",
 							   ImGuiSliderFlags_AlwaysClamp))
 			m_render_window->set_render_dirty(true);

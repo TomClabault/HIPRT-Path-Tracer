@@ -173,6 +173,16 @@ HIPRTRenderData ReSTIRPTRenderPass::get_delta_replay_level_render_data(const HIP
 	if (restir_pt_settings.delta_replay.level_neighbor_count > 0)
 		union_domain_settings.neighbor_count = restir_pt_settings.delta_replay.level_neighbor_count;
 
+	if (restir_pt_settings.delta_replay.level_canonical_group_count > 0)
+		union_domain_settings.canonical_group_count = restir_pt_settings.delta_replay.level_canonical_group_count;
+
+	// The kernels read the budget picked by the automatic switch of the budget before the total neighbor budget
+	if (restir_pt_settings.delta_replay.level_total_neighbor_budget > 0)
+	{
+		union_domain_settings.total_neighbor_budget			 = restir_pt_settings.delta_replay.level_total_neighbor_budget;
+		union_domain_settings.switched_total_neighbor_budget = 0;
+	}
+
 	return level_render_data;
 }
 

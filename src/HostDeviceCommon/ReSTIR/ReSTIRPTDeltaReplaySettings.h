@@ -57,8 +57,11 @@ struct ReSTIRPTDeltaReplaySettings
 	// Union domain settings of the passes of the levels (ReSTIRPTSPMISUnionDomainSettings), 0: those of the pass of the continuous class. A level pass
 	// with a visibility pool of 2 leaves many pixels of a metallic mirror with at most one visible neighbor, which shows as dark speckles in the
 	// reflections: 3 brings them down to the density of the directly seen surfaces, with no measured loss of efficiency
-	int level_visibility_pool_size = 3;
-	int level_neighbor_count	   = 0;
+	int level_visibility_pool_size	= 3;
+	int level_neighbor_count		= 0;
+	int level_canonical_group_count = 0;
+	// 0: the total neighbor budget of the pass of the continuous class, the one picked by the automatic switch of the budget included
+	int level_total_neighbor_budget = 0;
 	// Host only, automatic switch: when > 0, the first frame after a reset runs the shift and measures the share of the pixels with a primary hit
 	// whose level-1 mirror point is reused. Below this share, the shift stays off until the next reset: the frames are then those of the reconnection
 	// shift (a per-scene switch for scenes without perfectly smooth reflections, where the passes of the shift would only cost)
