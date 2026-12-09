@@ -62,6 +62,17 @@ struct ReSTIRPTDeltaReplaySettings
 	int level_canonical_group_count = 0;
 	// 0: the total neighbor budget of the pass of the continuous class, the one picked by the automatic switch of the budget included
 	int level_total_neighbor_budget = 0;
+	// Pixels whose delta share at the vertex of the level is below level_low_delta_share use the visibility pool size
+	// level_low_delta_share_visibility_pool_size in the pass of the level, the others level_visibility_pool_size. A pool size of 0 gives every pixel
+	// level_visibility_pool_size. The delta share is the part of the reflectance of the vertex that its perfectly smooth reflection lobes carry: the
+	// delta factor of the vertex against the diffuse reflectance left under it, 1 for a metallic mirror, low for a perfectly smooth dielectric layer
+	// over a diffuse base.
+	//
+	// A pixel that finds no visible neighbor in the pass of a level loses the value of its level: the whole pixel on a metallic mirror, which shows as
+	// dark speckles in the reflections with less than 3 pool candidates, only the dim reflection part of a pixel whose diffuse base keeps its value.
+	// The shadow rays of the pool cost the same at every pixel
+	float level_low_delta_share					   = 0.5f;
+	int level_low_delta_share_visibility_pool_size = 1;
 	// Host only, automatic switch: when > 0, the first frame after a reset runs the shift and measures the share of the pixels with a primary hit
 	// whose level-1 mirror point is reused. Below this share, the shift stays off until the next reset: the frames are then those of the reconnection
 	// shift (a per-scene switch for scenes without perfectly smooth reflections, where the passes of the shift would only cost)

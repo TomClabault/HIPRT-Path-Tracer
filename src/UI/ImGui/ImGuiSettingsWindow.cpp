@@ -3914,9 +3914,23 @@ void ImGuiSettingsWindow::draw_ReSTIR_PT_delta_replay_panel()
 		if (ImGui::SliderInt("Level visibility pool size", &delta_replay_settings.level_visibility_pool_size, 0,
 							 RESTIR_PT_SPMIS_UNION_DOMAIN_MAX_VISIBILITY_POOL_SIZE, "%d", ImGuiSliderFlags_AlwaysClamp))
 			m_render_window->set_render_dirty(true);
-		ImGuiRenderer::show_help_marker("Visibility pool size of the reuse passes of the levels, 0 for the one of the union domain reuse (\"SPMIS "
-										"Settings\" > \"Union domain reuse\"). A smaller pool leaves more pixels of a mirror without a visible neighbor: "
-										"dark speckles in the reflections.");
+		ImGuiRenderer::show_help_marker("Visibility pool size of the reuse passes of the levels (pixels at or above the \"Level low delta share\"), 0 for the "
+										"one of the union domain reuse (\"SPMIS Settings\" > \"Union domain reuse\"). A smaller pool leaves more pixels of "
+										"a mirror without a visible neighbor: dark speckles in the reflections.");
+
+		ImGui::Dummy(ImVec2(0.0f, 20.0f));
+		if (ImGui::SliderFloat("Level low delta share", &delta_replay_settings.level_low_delta_share, 0.0f, 1.0f, "%.3f", ImGuiSliderFlags_AlwaysClamp))
+			m_render_window->set_render_dirty(true);
+		ImGuiRenderer::show_help_marker("Pixels whose delta share is below this value use the \"Low share visibility pool size\" in the reuse passes of the "
+										"levels. The delta share is the part of the reflectance of the surface that its perfectly smooth reflection lobes "
+										"carry: 1 on a metallic mirror, low on a perfectly smooth dielectric layer over a diffuse base. A pixel without a "
+										"visible neighbor loses its whole value on a mirror (dark speckles), only its reflection on a layered surface.");
+
+		if (ImGui::SliderInt("Low share visibility pool size", &delta_replay_settings.level_low_delta_share_visibility_pool_size, 0,
+							 RESTIR_PT_SPMIS_UNION_DOMAIN_MAX_VISIBILITY_POOL_SIZE, "%d", ImGuiSliderFlags_AlwaysClamp))
+			m_render_window->set_render_dirty(true);
+		ImGuiRenderer::show_help_marker("Visibility pool size of the pixels below the \"Level low delta share\" in the reuse passes of the levels, 0 for "
+										"the level visibility pool size.");
 
 		if (ImGui::SliderInt("Level neighbor count", &delta_replay_settings.level_neighbor_count, 0, RESTIR_PT_SPMIS_UNION_DOMAIN_MAX_NEIGHBORS, "%d",
 							 ImGuiSliderFlags_AlwaysClamp))

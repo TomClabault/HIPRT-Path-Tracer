@@ -177,6 +177,58 @@ HIPRT_DEVICE float spmis_union_domain_shadow_split_canonical_resampling_target_f
 	return ReSTIR_PT_resampling_target_function_bsdf_approximation(center_pixel_reservoir.sample, canonical_mis_target);
 }
 
+#if ReSTIR_PT_DeltaReplayShift == KERNEL_OPTION_TRUE
+/**
+ * Delta share of the pixel at the vertex x_k of the level k = ReSTIRPTDeltaReplaySettings::current_level >= 1 of the delta replay shift (see
+ * ReSTIRPTDeltaReplaySettings::level_low_delta_share): the luminance of the delta factor of x_k against the diffuse reflectance left under its
+ * perfectly smooth reflection lobes, estimated from the packed material of x_k
+ */
+HIPRT_DEVICE float spmis_union_domain_shadow_split_delta_share(const HIPRTRenderData& render_data, unsigned int center_pixel_index)
+{
+	const ReSTIRPTDeltaReplaySettings& delta_replay = render_data.render_settings.restir_pt_settings.delta_replay;
+
+	int level = delta_replay.current_level;
+
+	// The delta factors are products over the delta bounces up to the level: the one of x_k alone is the ratio of the last two
+	float delta_factor = delta_replay.delta_factors[level - 1][center_pixel_index].luminance();
+	if (level > 1)
+	{
+		float previous_delta_factor = delta_replay.delta_factors[level - 2][center_pixel_index].luminance();
+		delta_factor				= previous_delta_factor > 0.0f ? delta_factor / previous_delta_factor : 0.0f;
+	}
+
+	// The G-buffer of the level before holds x_k: the primary hit for level 1
+	DevicePackedEffectiveMaterial material = delta_replay.g_buffers[level - 1].materials[center_pixel_index];
+
+	float diffuse_weight	  = (1.0f - material.get_metallic()) * (1.0f - material.get_specular_transmission());
+	float diffuse_reflectance = diffuse_weight * material.get_base_color().luminance() * hippt::max(0.0f, 1.0f - delta_factor);
+	float reflectance		  = delta_factor + diffuse_reflectance;
+
+	return reflectance > 0.0f ? delta_factor / reflectance : 0.0f;
+}
+#endif // #if ReSTIR_PT_DeltaReplayShift == KERNEL_OPTION_TRUE
+
+/**
+ * Visibility pool size of the center pixel (ReSTIRPTSPMISUnionDomainSettings::visibility_pool_size). In the passes of the levels of the delta replay
+ * shift, the pixels whose delta share is low use ReSTIRPTDeltaReplaySettings::level_low_delta_share_visibility_pool_size
+ */
+HIPRT_DEVICE int spmis_union_domain_shadow_split_visibility_pool_size(const HIPRTRenderData& render_data, unsigned int center_pixel_index)
+{
+	const ReSTIRPTSettings& restir_pt_settings = render_data.render_settings.restir_pt_settings;
+
+	int pool_size = restir_pt_settings.spmis_settings.union_domain.visibility_pool_size;
+
+#if ReSTIR_PT_DeltaReplayShift == KERNEL_OPTION_TRUE
+	const ReSTIRPTDeltaReplaySettings& delta_replay = restir_pt_settings.delta_replay;
+
+	if (delta_replay.current_level > 0 && delta_replay.level_low_delta_share_visibility_pool_size > 0 &&
+		spmis_union_domain_shadow_split_delta_share(render_data, center_pixel_index) < delta_replay.level_low_delta_share)
+		pool_size = delta_replay.level_low_delta_share_visibility_pool_size;
+#endif // #if ReSTIR_PT_DeltaReplayShift == KERNEL_OPTION_TRUE
+
+	return hippt::clamp(1, RESTIR_PT_SPMIS_UNION_DOMAIN_MAX_VISIBILITY_POOL_SIZE, pool_size);
+}
+
 /**
  * Ray record 'entry_index' of 'rays': the reconnection vertex of the sample (or its envmap direction) and the bits of its alpha test seed
  */

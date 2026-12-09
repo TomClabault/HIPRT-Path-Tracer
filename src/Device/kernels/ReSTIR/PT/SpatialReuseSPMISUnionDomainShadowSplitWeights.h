@@ -45,7 +45,7 @@ HIPRT_DEVICE HIPRT_FORCEINLINE void spmis_union_domain_shadow_split_weights_pixe
 
 	int reused_neighbors_count = hippt::clamp(1, RESTIR_PT_SPMIS_UNION_DOMAIN_MAX_NEIGHBORS, union_domain_settings.neighbor_count);
 	int canonical_group_count  = hippt::max(1, union_domain_settings.canonical_group_count);
-	int pool_size			   = hippt::clamp(1, RESTIR_PT_SPMIS_UNION_DOMAIN_MAX_VISIBILITY_POOL_SIZE, union_domain_settings.visibility_pool_size);
+	int pool_size			   = spmis_union_domain_shadow_split_visibility_pool_size(render_data, center_pixel_index);
 
 	int center_pixel_reservoir_confidence = input_reservoir_buffer[center_pixel_index].confidence;
 	float domain_confidence_sum			  = shadow_split_buffers.domain_confidence_sums[center_pixel_index];
