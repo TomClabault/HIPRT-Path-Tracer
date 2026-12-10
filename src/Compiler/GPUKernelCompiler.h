@@ -37,6 +37,20 @@ public:
 								 oroModule_t* module_out = nullptr);
 
 	/**
+	 * Largest shared BVH traversal stack, in 4-byte entries per thread, that the LDS of a workgroup can hold without lowering the number of
+	 * waves per SIMD that the register count of the kernel allows.
+	 *
+	 * 'compiled_shared_bytes' is the static shared memory of the compiled kernel, which includes the stack of 'compiled_stack_size' entries
+	 * that it was compiled with: the difference is the shared memory that the kernel needs besides the stack. Returns 'compiled_stack_size'
+	 * when the kernel declares less shared memory than that stack, which means that it does not use the traversal stack at all.
+	 *
+	 * The occupancy of a kernel is limited by whichever of its registers and its shared memory allows the fewest waves, so the stack is free
+	 * up to the point where its workgroup crosses an LDS granule that costs a wave. Sizing it here instead of per kernel in the render passes
+	 * keeps it correct when an edit to a kernel changes its register count or its other shared memory
+	 */
+	static int compute_automatic_shared_stack_size(int compiled_register_count, int compiled_shared_bytes, int compiled_stack_size, int workgroup_thread_count);
+
+	/**
 	 * Takes an include name ("Device/includes/MyInclude.h" for example) and a list of include directories.
 	 * If the given include can be found in one the given include directories, the concatenation of the
 	 * include directory with the include name is returned
@@ -137,6 +151,25 @@ public:
 	ShaderCacheUsageOverride get_shader_cache_usage_override() const;
 
 private:
+	/**
+	 * One compilation of the kernel. 'forced_shared_stack_size' overrides the shared BVH traversal stack size of the options of the kernel
+	 * when it is greater than 0, and the registers and static shared memory of the compiled kernel are reported through the out parameters so
+	 * that the automatic stack size can be derived from them
+	 */
+	oroFunction_t compile_kernel_once(GPUKernel& kernel,
+									  const GPUKernelCompilerOptions& kernel_compiler_options,
+									  std::shared_ptr<HIPRTOrochiCtx> hiprt_orochi_ctx,
+									  hiprtFuncNameSet* function_name_sets,
+									  int num_geom_types,
+									  int num_ray_types,
+									  bool use_cache,
+									  const std::string& additional_cache_key,
+									  bool silent,
+									  oroModule_t* module_out,
+									  int forced_shared_stack_size,
+									  int* out_compiled_register_count,
+									  int* out_compiled_shared_bytes);
+
 	struct FileIncludesCacheEntry
 	{
 		// Last modification time of the file when its includes were read

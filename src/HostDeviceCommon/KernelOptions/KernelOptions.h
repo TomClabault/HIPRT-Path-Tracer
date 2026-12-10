@@ -109,8 +109,12 @@ enum KernelMaterialSpecialization : unsigned int
 /**
  * Size of the shared memory stack for BVH traversal of "global" rays
  * (rays that search for the closest hit with no maximum distance)
+ *
+ * This is the smallest stack every traversal kernel starts from, not the one it runs with:
+ * GPUKernelCompiler::compute_automatic_shared_stack_size() reads the registers and the shared memory of the compiled kernel and compiles it
+ * again with the deepest stack that the shared memory of a workgroup holds without costing the kernel a wave per SIMD
  */
-#define SharedStackBVHTraversalSize 16
+#define SharedStackBVHTraversalSize 8
 
 /**
  * The stack size for handling nested dielectrics

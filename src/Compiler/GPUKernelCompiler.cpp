@@ -49,6 +49,53 @@ void GPUKernelCompiler::enable_compilation_warnings(std::shared_ptr<HIPRTOrochiC
 	}
 }
 
+int GPUKernelCompiler::compute_automatic_shared_stack_size(int compiled_register_count,
+														   int compiled_shared_bytes,
+														   int compiled_stack_size,
+														   int workgroup_thread_count)
+{
+	// RDNA 3, wave32: 1536 VGPRs and 16 wave slots per SIMD, VGPRs allocated in granules of 24; 128 KB of LDS and 64 wave slots per
+	// workgroup processor (4 SIMDs), LDS allocated in granules of 512 bytes
+	constexpr int VGPRS_PER_SIMD		  = 1536;
+	constexpr int VGPR_ALLOCATION_GRANULE = 24;
+	constexpr int WAVE_SLOTS_PER_SIMD	  = 16;
+	constexpr int LDS_BYTES_PER_WGP		  = 131072;
+	constexpr int LDS_ALLOCATION_GRANULE  = 512;
+	constexpr int SIMDS_PER_WGP			  = 4;
+	constexpr int LANES_PER_WAVE		  = 32;
+	// Past this depth the stack holds the traversals of the scenes the renderer loads without spilling to the global stack in any
+	// measurable amount, so a deeper one only grows the shared memory of the workgroup for nothing: a kernel at 216 registers (7 waves,
+	// which leaves room for a 36-entry stack) was measurably slower with one that deep than with 16 entries
+	constexpr int MAX_STACK_SIZE = 16;
+	constexpr int MIN_STACK_SIZE = 4;
+
+	int stack_bytes_per_group = compiled_stack_size * workgroup_thread_count * static_cast<int>(sizeof(int));
+
+	// A kernel that does not declare the stack cannot be sized: its shared memory does not contain one
+	int other_shared_bytes = compiled_shared_bytes - stack_bytes_per_group;
+	if (other_shared_bytes < 0)
+		return compiled_stack_size;
+
+	int register_granules = (compiled_register_count + VGPR_ALLOCATION_GRANULE - 1) / VGPR_ALLOCATION_GRANULE;
+	if (register_granules <= 0)
+		return compiled_stack_size;
+
+	int waves_allowed_by_registers = hippt::min(WAVE_SLOTS_PER_SIMD, VGPRS_PER_SIMD / (register_granules * VGPR_ALLOCATION_GRANULE));
+	int waves_per_group			   = (workgroup_thread_count + LANES_PER_WAVE - 1) / LANES_PER_WAVE;
+
+	// Groups that must be resident on one workgroup processor for its 4 SIMDs to reach the wave count the registers allow
+	int groups_needed_per_wgp = (waves_allowed_by_registers * SIMDS_PER_WGP + waves_per_group - 1) / waves_per_group;
+	if (groups_needed_per_wgp <= 0)
+		return compiled_stack_size;
+
+	int shared_bytes_budget_per_group = (LDS_BYTES_PER_WGP / groups_needed_per_wgp) / LDS_ALLOCATION_GRANULE * LDS_ALLOCATION_GRANULE;
+
+	int stack_bytes_budget	 = shared_bytes_budget_per_group - other_shared_bytes;
+	int automatic_stack_size = hippt::clamp(MIN_STACK_SIZE, MAX_STACK_SIZE, stack_bytes_budget / (workgroup_thread_count * static_cast<int>(sizeof(int))));
+
+	return automatic_stack_size;
+}
+
 oroFunction_t GPUKernelCompiler::compile_kernel(GPUKernel& kernel,
 												const GPUKernelCompilerOptions& kernel_compiler_options,
 												std::shared_ptr<HIPRTOrochiCtx> hiprt_orochi_ctx,
@@ -60,10 +107,63 @@ oroFunction_t GPUKernelCompiler::compile_kernel(GPUKernel& kernel,
 												bool silent,
 												oroModule_t* module_out)
 {
+	int compiled_register_count = 0;
+	int compiled_shared_bytes	= 0;
+
+	oroFunction_t kernel_function =
+		compile_kernel_once(kernel, kernel_compiler_options, hiprt_orochi_ctx, function_name_sets, num_geom_types, num_ray_types, use_cache,
+							additional_cache_key, silent, module_out, 0, &compiled_register_count, &compiled_shared_bytes);
+
+	if (kernel_function == nullptr)
+		return nullptr;
+
+	// The stack of the first compilation is the one the options ask for; the registers and the shared memory it reports are what the
+	// automatic size is derived from. A second compilation is only needed when that size differs, and each size has its own shader cache
+	// entry, so the extra compilation is paid once per kernel per build
+	int compiled_stack_size	   = kernel_compiler_options.get_macro_value(GPUKernelCompilerOptions::SHARED_STACK_BVH_TRAVERSAL_SIZE);
+	int workgroup_thread_count = kernel_compiler_options.get_macro_value(GPUKernelCompilerOptions::SHARED_STACK_BVH_TRAVERSAL_BLOCK_SIZE);
+
+	int automatic_stack_size =
+		GPUKernelCompiler::compute_automatic_shared_stack_size(compiled_register_count, compiled_shared_bytes, compiled_stack_size, workgroup_thread_count);
+
+	// Only a deeper stack is compiled again: a kernel that declares shared memory without declaring a traversal stack cannot be told apart
+	// from one whose stack is small and whose other shared memory is large, and for it the size below is meaningless. Such a kernel always
+	// comes out of the computation with a size smaller than the one it was compiled with, because the shared memory it declares and that the
+	// computation takes for a stack already fills the budget
+	if (automatic_stack_size <= compiled_stack_size)
+		return kernel_function;
+
+	oroFunction_t resized_kernel_function =
+		compile_kernel_once(kernel, kernel_compiler_options, hiprt_orochi_ctx, function_name_sets, num_geom_types, num_ray_types, use_cache,
+							additional_cache_key, silent, module_out, automatic_stack_size, &compiled_register_count, &compiled_shared_bytes);
+
+	// The kernel compiled with the size the options ask for is valid, so a failure of the resized compilation is not fatal
+	return resized_kernel_function != nullptr ? resized_kernel_function : kernel_function;
+}
+
+oroFunction_t GPUKernelCompiler::compile_kernel_once(GPUKernel& kernel,
+													 const GPUKernelCompilerOptions& kernel_compiler_options,
+													 std::shared_ptr<HIPRTOrochiCtx> hiprt_orochi_ctx,
+													 hiprtFuncNameSet* function_name_sets,
+													 int num_geom_types,
+													 int num_ray_types,
+													 bool use_cache,
+													 const std::string& additional_cache_key,
+													 bool silent,
+													 oroModule_t* module_out,
+													 int forced_shared_stack_size,
+													 int* out_compiled_register_count,
+													 int* out_compiled_shared_bytes)
+{
 	std::string kernel_file_path							= kernel.get_kernel_file_path();
 	std::string kernel_function_name						= kernel.get_kernel_function_name();
 	const std::vector<std::string>& additional_include_dirs = GPUKernel::COMMON_ADDITIONAL_KERNEL_INCLUDE_DIRS;
 	std::vector<std::string> compiler_options				= kernel_compiler_options.get_relevant_macros_as_std_vector_string(&kernel);
+
+	// The last definition of a macro on the command line is the one the compiler keeps, so the forced stack size overrides the one the
+	// options of the kernel carry, and it also makes the shader cache key of this compilation its own
+	if (forced_shared_stack_size > 0)
+		compiler_options.push_back("-D " + GPUKernelCompilerOptions::SHARED_STACK_BVH_TRAVERSAL_SIZE + "=" + std::to_string(forced_shared_stack_size));
 
 #ifndef OROCHI_ENABLE_CUEW
 	compiler_options.push_back("-O3");
@@ -152,22 +252,26 @@ oroFunction_t GPUKernelCompiler::compile_kernel(GPUKernel& kernel,
 
 	auto stop = std::chrono::high_resolution_clock::now();
 
+	// Setting the current context is necessary because getting
+	// functions attributes necessitates calling CUDA/HIP functions
+	// which need their context to be current if not calling from
+	// the main thread (which we are not if we are compiling kernels on multithreads)
+	OROCHI_CHECK_ERROR(oroCtxSetCurrent(hiprt_orochi_ctx->orochi_ctx));
+
+	int nb_reg	  = GPUKernel::get_kernel_attribute(kernel_function, ORO_FUNC_ATTRIBUTE_NUM_REGS);
+	int nb_shared = GPUKernel::get_kernel_attribute(kernel_function, ORO_FUNC_ATTRIBUTE_SHARED_SIZE_BYTES);
+	int nb_local  = GPUKernel::get_kernel_attribute(kernel_function, ORO_FUNC_ATTRIBUTE_LOCAL_SIZE_BYTES);
+
+	if (out_compiled_register_count != nullptr)
+		*out_compiled_register_count = nb_reg;
+
+	if (out_compiled_shared_bytes != nullptr)
+		*out_compiled_shared_bytes = nb_shared;
+
 	if (!silent)
-	{
-		// Setting the current context is necessary because getting
-		// functions attributes necessitates calling CUDA/HIP functions
-		// which need their context to be current if not calling from
-		// the main thread (which we are not if we are compiling kernels on multithreads)
-		OROCHI_CHECK_ERROR(oroCtxSetCurrent(hiprt_orochi_ctx->orochi_ctx));
-
-		int nb_reg	  = GPUKernel::get_kernel_attribute(kernel_function, ORO_FUNC_ATTRIBUTE_NUM_REGS);
-		int nb_shared = GPUKernel::get_kernel_attribute(kernel_function, ORO_FUNC_ATTRIBUTE_SHARED_SIZE_BYTES);
-		int nb_local  = GPUKernel::get_kernel_attribute(kernel_function, ORO_FUNC_ATTRIBUTE_LOCAL_SIZE_BYTES);
-
 		g_imgui_logger.add_line(
 			ImGuiLoggerSeverity::IMGUI_LOGGER_INFO, "Kernel \"%s\" compiled in %ldms.\n\t[Registers, Shared memory, Local memory] = [%d, %d, %d]\n",
 			kernel.get_kernel_name().c_str(), std::chrono::duration_cast<std::chrono::milliseconds>(stop - start).count(), nb_reg, nb_shared, nb_local);
-	}
 
 	return kernel_function;
 }
