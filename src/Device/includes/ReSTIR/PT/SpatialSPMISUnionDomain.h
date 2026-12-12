@@ -320,10 +320,13 @@ HIPRT_DEVICE HIPRT_FORCEINLINE unsigned int spmis_union_domain_uniform_pixel(con
  *	[0..2] reconnection vertex position (the direction of the path for an envmap path)
  *	[3]	   bits of the Octahedral24BitNormalPadded32b geometric normal of the reconnection vertex (the reservoir's packed normal, copied as is). Its padding
  *		   byte is 1 for an envmap path (no normal), 0 otherwise, see spmis_neighbor_record_read_normal()
- *	[4]	   unused
+ *	[4]	   bits of the Octahedral24BitNormalPadded32b incident light direction at the reconnection vertex, whose padding byte is the alpha code of the
+ *		   specular lobe of the reconnection vertex (ReSTIR_PT_target_function_bsdf_approximation_encode_alpha()). Only read when the lobe ratio of [5]
+ *		   has a specular part, see spmis_neighbor_record_lobe_ratio()
  *	[5]	   Q_k: luminance of the radiance leaving the reconnection vertex toward the shading point of the neighbor, times the inverse of the solid angle to
  *		   area conversion of the neighbor (d^2 / cosine at the reconnection vertex). Just the luminance of the radiance for an envmap path. The sign is
- *		   negative for a DI sample (reconnection vertex on a light)
+ *		   negative for a DI sample (reconnection vertex on a light). Rounded to its 16 high bits (bfloat16): the 16 low bits hold the two 8-bit codes
+ *		   of the lobe ratio of the reconnection vertex (spmis_neighbor_record_pack_qk())
  *	[6]	   c_i W_i p_hat_i(X_i): the importance of the pixel in the alias table of its cell (same value as ReSTIR_PT_SPMIS_BuildAliasTables)
  *	[7]	   C_cell p_hat_i(X_i), with C_cell the confidence sum of the cell of the pixel
  */
@@ -343,6 +346,213 @@ HIPRT_DEVICE Octahedral24BitNormalPadded32b spmis_neighbor_record_read_normal(fl
 	memcpy(&packed_normal, &normal_bits, sizeof(float));
 
 	return packed_normal;
+}
+
+/**
+ * Lobe ratio of the reconnection vertex of a neighbor record: the BSDF x cosine of the reconnection vertex toward a view direction over its value toward the
+ * shading point of the neighbor, which Q_k holds. Q_k is exact for a center pixel only when the reconnection vertex is Lambertian: on a glossy reconnection
+ * vertex, a center pixel on the specular peak of the lobe gets a shifted integrand hundreds to thousands of times the one at the neighbor, and the neighbor
+ * selection must see it (or the rare selection of such a neighbor gives a huge weight).
+ *
+ * Writing the path of a pixel x0 (the camera) -> x1 (its primary hit) -> x2 (the reconnection vertex) -> x3 (the vertex whose radiance lights x2) -> ...,
+ * with x1_i the primary hit of the neighbor that produced the sample and x1_c the one of the center pixel, the reconnection shift reuses x2 and every
+ * vertex after it: the radiance arriving at x2 from x3 and the cosine at x2 are the same for both pixels and only the BSDF at x2 differs, so with
+ *
+ *		v_i = normalized(x1_i - x2),	v_c = normalized(x1_c - x2),	L = normalized(x3 - x2),	Q_k = f_x2(v_i, L) L_in(x3 -> x2) |n_x2 . L|
+ *
+ * the radiance leaving x2 toward the center pixel is exactly Q_k f_x2(v_c, L) / f_x2(v_i, L), and the lobe ratio R(v_c) approximates that BSDF quotient:
+ * the BSDF of the reconnection vertex re-evaluated toward x1_c. Evaluating f_x2 itself would mean loading the material of x2 for each of the candidates
+ * of the neighbor selection, so the record carries the shape of its lobe instead.
+ *
+ * Approximation, enough for a selection target: R(view) = A + B x shape(view), with
+ *	- A: share of the lobe value toward v_i that does not depend on the view direction (the diffuse parts of the analytic lobe of the sample)
+ *	- shape(view): the view dependence of the GGX specular lobe of the code around the geometric normal of the record, without its Fresnel
+ *	  (spmis_neighbor_record_specular_shape())
+ *	- B: specular share of the lobe value toward v_i over shape(v_i), so that R(v_i) = 1
+ * A is coded on 8 bits, rounded up and never zero: R > 0 for every view direction, as the selection target must be wherever the shifted integrand is.
+ * B is log-coded on 8 bits, code 0 = no specular part: R = A = 1 for a Lambertian reconnection vertex, a DI sample or an envmap path
+ */
+#define RESTIR_PT_SPMIS_NEIGHBOR_RECORD_LOBE_RATIO_NO_SPECULAR_CODES 0xFF00u
+
+// Largest lobe ratio. The selection target has no visibility and the lobe ratio is approximate: a ratio of up to millions at the peak of a low
+// roughness lobe at grazing light lets one candidate take nearly all of the resampling weight of the pool, even when it is occluded or overestimated,
+// and the other neighbors are then selected rarely with huge weights (a heavy-tailed, visibly darker estimate)
+#ifndef RESTIR_PT_SPMIS_NEIGHBOR_RECORD_MAX_LOBE_RATIO
+#define RESTIR_PT_SPMIS_NEIGHBOR_RECORD_MAX_LOBE_RATIO 100.0f
+#endif
+
+// Smallest peak lobe ratio for which the selection target evaluates the lobe ratio of a record: below it, the record is Lambertian for the selection
+// target (a ratio of 1 for every view direction) and its candidates skip the evaluation
+#ifndef RESTIR_PT_SPMIS_NEIGHBOR_RECORD_MIN_PEAK_LOBE_RATIO
+#define RESTIR_PT_SPMIS_NEIGHBOR_RECORD_MIN_PEAK_LOBE_RATIO 16.0f
+#endif
+
+/**
+ * Specular shape of the lobe ratio (spmis_neighbor_record_lobe_ratio()): the GGX specular lobe D(H) G2(V, L) / (4 NoV NoL) without the factors
+ * that do not depend on the view direction, which the coefficient B of the lobe ratio absorbs: B is computed with this same function, so that the ratio is
+ * exactly 1 toward the neighbor whatever constant factor is left out. Without them and without the masking-shadowing,
+ *
+ *		shape(view) = 1 / (t^2 NoV),		t = NoH^2 (alpha^2 - 1) + 1
+ *
+ * This function runs for every candidate of the neighbor selection, where its cost is the cost of the lobe ratio: NoH^2 comes from the cosines without
+ * normalizing the half vector, |V + L|^2 = 2 + 2 VoL, the reciprocals are the hardware ones and the masking (a square root and a reciprocal, a factor
+ * of at most a few at grazing views) is left out.
+ *
+ * 'signed_view_cosine': cosine between the geometric normal of the record (not oriented) and 'view_direction', which the selection target has already
+ * computed. The view cosine is clamped to the cosine threshold of the approximation
+ */
+HIPRT_DEVICE HIPRT_FORCEINLINE float spmis_neighbor_record_specular_shape(
+	float alpha_squared, const float3_t& normal, const float3_t& light_direction, const float3_t& view_direction, float signed_view_cosine)
+{
+	// The geometric normal of the record is not oriented: the lobe is on the side of the light direction
+	float signed_light_cosine = hippt::dot(normal, light_direction);
+	float light_cosine		  = hippt::abs(signed_light_cosine);
+	float view_cosine		  = signed_light_cosine < 0.0f ? -signed_view_cosine : signed_view_cosine;
+
+	// NoH > 0 on the side of the normal only
+	float half_vector_projection = view_cosine + light_cosine;
+	if (half_vector_projection <= 0.0f)
+		return 0.0f;
+
+	// NoH^2 = (NoV + NoL)^2 / |V + L|^2. |V + L| > 0 here: V = -L would give a zero projection above
+	float half_vector_squared_length = hippt::max(2.0f + 2.0f * hippt::dot(view_direction, light_direction), 1.0e-8f);
+	float half_cosine_squared		 = hippt::min(1.0f, half_vector_projection * half_vector_projection * hippt::intrin_rcp(half_vector_squared_length));
+	float distribution_denominator	 = half_cosine_squared * (alpha_squared - 1.0f) + 1.0f;
+
+	float clamped_view_cosine = hippt::max(view_cosine, RESTIR_PT_TARGET_FUNCTION_BSDF_APPROXIMATION_COSINE_THRESHOLD);
+
+	return hippt::intrin_rcp(distribution_denominator * distribution_denominator * clamped_view_cosine);
+}
+
+/**
+ * Squared GGX alpha of the code of ReSTIR_PT_target_function_bsdf_approximation_encode_alpha(): alpha = 1e-4 ^ (1 - code / 255)
+ */
+HIPRT_DEVICE HIPRT_FORCEINLINE float spmis_neighbor_record_decode_alpha_squared(unsigned int alpha_code)
+{
+	// 2 log2(1e-4)
+	return exp2f(-26.575424759098898f * (1.0f - alpha_code * (1.0f / 255.0f)));
+}
+
+/**
+ * Coefficient B of the lobe ratio from its 8-bit log code (non-zero): 2^(code / 4 - 32)
+ */
+HIPRT_DEVICE HIPRT_FORCEINLINE float spmis_neighbor_record_decode_specular_coefficient(unsigned int specular_code)
+{
+	return exp2f(specular_code * 0.25f - 32.0f);
+}
+
+/**
+ * Q_k rounded to its 16 high bits with the two codes of the lobe ratio in its 16 low bits: A code in bits 8..15, B code in bits 0..7
+ */
+HIPRT_DEVICE float spmis_neighbor_record_pack_qk(float qk, unsigned int lobe_ratio_codes)
+{
+	// Round to nearest on the 16 high bits
+	unsigned int qk_bits = (hippt::float_as_uint(qk) + 0x8000u) & 0xFFFF0000u;
+
+	return hippt::uint_as_float(qk_bits | (lobe_ratio_codes & 0xFFFFu));
+}
+
+HIPRT_DEVICE unsigned int spmis_neighbor_record_lobe_ratio_codes(float packed_qk)
+{
+	return hippt::float_as_uint(packed_qk) & 0xFFFFu;
+}
+
+/**
+ * Codes of the lobe ratio (spmis_neighbor_record_lobe_ratio()) of the sample of a neighbor whose view direction at the reconnection vertex is
+ * 'view_direction' (v_i of the notation above), with 'record_normal' the geometric normal of the record. Also returns the alpha code of the specular
+ * lobe in 'alpha_code'
+ */
+HIPRT_DEVICE unsigned int spmis_neighbor_record_encode_lobe_ratio(const HIPRTRenderData& render_data,
+																  const ReSTIRPTReservoirSample& sample,
+																  const float3_t& view_direction,
+																  const float3_t& record_normal,
+																  unsigned int& alpha_code)
+{
+	alpha_code = 0;
+
+#if BSDFKernelModel == BSDF_PRINCIPLED
+	if (sample.di_sample || sample.is_envmap_path() || ReSTIR_PT_target_function_bsdf_approximation_sample_flags(sample) == 0 ||
+		(sample.target_function_bsdf_approximation_flags & RESTIR_PT_TARGET_FUNCTION_BSDF_APPROXIMATION_SMOOTH_LOBE_FLAG) != 0)
+		return RESTIR_PT_SPMIS_NEIGHBOR_RECORD_LOBE_RATIO_NO_SPECULAR_CODES;
+
+	ReSTIRPTTargetFunctionBSDFApproximationLobe lobe = ReSTIR_PT_target_function_bsdf_approximation_decode_sample_lobe(sample);
+	if (lobe.specular_scale <= 0.0f)
+		return RESTIR_PT_SPMIS_NEIGHBOR_RECORD_LOBE_RATIO_NO_SPECULAR_CODES;
+
+	float3_t shading_normal	 = sample.rc_vertex_shading_normal.unpack();
+	float3_t light_direction = sample.rc_vertex_incident_light_direction;
+
+	float view_cosine  = hippt::dot(shading_normal, view_direction);
+	float light_cosine = hippt::dot(shading_normal, light_direction);
+	if (view_cosine <= RESTIR_PT_TARGET_FUNCTION_BSDF_APPROXIMATION_COSINE_THRESHOLD ||
+		light_cosine <= RESTIR_PT_TARGET_FUNCTION_BSDF_APPROXIMATION_COSINE_THRESHOLD)
+		return RESTIR_PT_SPMIS_NEIGHBOR_RECORD_LOBE_RATIO_NO_SPECULAR_CODES;
+
+	// The lobe value toward the neighbor and its part without the specular lobe
+	float lobe_value = ReSTIR_PT_target_function_bsdf_approximation_lobe_value(render_data, lobe, shading_normal, view_direction, light_direction, view_cosine,
+																			   light_cosine, true);
+	lobe.specular_scale = 0.0f;
+	float diffuse_value = ReSTIR_PT_target_function_bsdf_approximation_lobe_value(render_data, lobe, shading_normal, view_direction, light_direction,
+																				  view_cosine, light_cosine, true);
+
+	// The query decodes alpha from its code: the shape toward the neighbor uses the decoded alpha too, so that the ratio is 1 there
+	alpha_code			= ReSTIR_PT_target_function_bsdf_approximation_encode_alpha(lobe.alpha);
+	float alpha_squared = spmis_neighbor_record_decode_alpha_squared(alpha_code);
+	float specular_shape =
+		spmis_neighbor_record_specular_shape(alpha_squared, record_normal, light_direction, view_direction, hippt::dot(record_normal, view_direction));
+	if (!(lobe_value > 0.0f) || !(specular_shape > 0.0f))
+		return RESTIR_PT_SPMIS_NEIGHBOR_RECORD_LOBE_RATIO_NO_SPECULAR_CODES;
+
+	float diffuse_share		   = hippt::clamp(0.0f, 1.0f, diffuse_value / lobe_value);
+	float specular_coefficient = (1.0f - diffuse_share) / specular_shape;
+	unsigned int diffuse_code  = hippt::clamp(1u, 255u, static_cast<unsigned int>(ceilf(diffuse_share * 255.0f)));
+	unsigned int specular_code = 0;
+	if (specular_coefficient > 0.0f)
+		// log2 of the coefficient on [-32, 31.75] in steps of 0.25, code 0 is reserved for no specular part
+		specular_code = static_cast<unsigned int>(hippt::clamp(1.0f, 255.0f, roundf((log2f(specular_coefficient) + 32.0f) * 4.0f)));
+
+	if (specular_code == 0)
+		return RESTIR_PT_SPMIS_NEIGHBOR_RECORD_LOBE_RATIO_NO_SPECULAR_CODES;
+
+	// A lobe ratio that stays below RESTIR_PT_SPMIS_NEIGHBOR_RECORD_MIN_PEAK_LOBE_RATIO even toward the mirror direction of the light, its largest value,
+	// is left out: the neighbor selection skips its evaluation for the record, which is then Lambertian for the selection target
+	float3_t mirror_direction = 2.0f * hippt::dot(record_normal, light_direction) * record_normal - light_direction;
+	float peak_specular_shape =
+		spmis_neighbor_record_specular_shape(alpha_squared, record_normal, light_direction, mirror_direction, hippt::dot(record_normal, mirror_direction));
+	float peak_lobe_ratio = diffuse_code * (1.0f / 255.0f) + spmis_neighbor_record_decode_specular_coefficient(specular_code) * peak_specular_shape;
+	if (peak_lobe_ratio < RESTIR_PT_SPMIS_NEIGHBOR_RECORD_MIN_PEAK_LOBE_RATIO)
+		return RESTIR_PT_SPMIS_NEIGHBOR_RECORD_LOBE_RATIO_NO_SPECULAR_CODES;
+
+	return (diffuse_code << 8) | specular_code;
+#else
+	return RESTIR_PT_SPMIS_NEIGHBOR_RECORD_LOBE_RATIO_NO_SPECULAR_CODES;
+#endif // #if BSDFKernelModel == BSDF_PRINCIPLED
+}
+
+/**
+ * Lobe ratio R(view) of the reconnection vertex of a neighbor record (see RESTIR_PT_SPMIS_NEIGHBOR_RECORD_LOBE_RATIO_NO_SPECULAR_CODES) toward
+ * 'view_direction' (v_c of the notation above for a center pixel), from its codes and the record fields [3] (normal) and [4] (light direction and alpha
+ * code). 'view_direction' NaN-free, pointing away from the reconnection vertex, 'signed_view_cosine' its cosine with the normal of the record
+ */
+HIPRT_DEVICE HIPRT_FORCEINLINE float spmis_neighbor_record_lobe_ratio(
+	unsigned int lobe_ratio_codes, const float3_t& record_normal, float light_direction_bits, const float3_t& view_direction, float signed_view_cosine)
+{
+	float diffuse_share = (lobe_ratio_codes >> 8) * (1.0f / 255.0f);
+
+	unsigned int specular_code = lobe_ratio_codes & 0xFFu;
+	if (specular_code == 0)
+		return diffuse_share;
+
+	Octahedral24BitNormalPadded32b packed_light_direction = spmis_neighbor_record_read_normal(light_direction_bits);
+	float alpha_squared									  = spmis_neighbor_record_decode_alpha_squared(packed_light_direction.get_padding());
+
+	float specular_coefficient = spmis_neighbor_record_decode_specular_coefficient(specular_code);
+	float specular_shape =
+		spmis_neighbor_record_specular_shape(alpha_squared, record_normal, packed_light_direction.unpack(), view_direction, signed_view_cosine);
+
+	float lobe_ratio = diffuse_share + specular_coefficient * specular_shape;
+
+	return hippt::min(lobe_ratio, RESTIR_PT_SPMIS_NEIGHBOR_RECORD_MAX_LOBE_RATIO);
 }
 
 /**
@@ -475,7 +685,11 @@ HIPRT_DEVICE float spmis_neighbor_record_target(const HIPRTRenderData& render_da
 			float3_t direction_to_rc_vertex = to_rc_vertex * inverse_distance;
 			float center_bsdf_value = spmis_union_domain_center_bsdf_value(render_data, center_bsdf, center_surface, direction_to_rc_vertex, cosine_center);
 
-			shifted_target_times_jacobian = center_bsdf_value * hippt::abs(cosine_rc_signed) * qk * (inverse_distance * inverse_distance);
+			// Q_k holds the BSDF of the reconnection vertex toward the neighbor, the lobe ratio moves it toward the center pixel
+			float lobe_ratio = spmis_neighbor_record_lobe_ratio(spmis_neighbor_record_lobe_ratio_codes(signed_qk), rc_normal, record_second.x,
+																-direction_to_rc_vertex, cosine_rc_signed);
+
+			shifted_target_times_jacobian = center_bsdf_value * hippt::abs(cosine_rc_signed) * qk * lobe_ratio * (inverse_distance * inverse_distance);
 		}
 	}
 

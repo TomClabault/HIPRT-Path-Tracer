@@ -67,6 +67,11 @@ GLOBAL_KERNEL_SIGNATURE(void) inline ReSTIR_PT_SPMIS_BuildNeighborRecords(HIPRTR
 	float outgoing_radiance_luminance;
 	float inverse_area_to_solid_angle = 1.0f;
 
+	// Lobe ratio of the reconnection vertex (spmis_neighbor_record_lobe_ratio() in SpatialSPMISUnionDomain.h): Lambertian unless the sample has an
+	// analytic glossy lobe there
+	unsigned int lobe_ratio_codes = RESTIR_PT_SPMIS_NEIGHBOR_RECORD_LOBE_RATIO_NO_SPECULAR_CODES;
+	unsigned int lobe_alpha_code  = 0;
+
 	if (reservoir.sample.is_envmap_path())
 		outgoing_radiance_luminance = reservoir.sample.rc_vertex_incident_radiance.luminance();
 	else
@@ -108,6 +113,8 @@ GLOBAL_KERNEL_SIGNATURE(void) inline ReSTIR_PT_SPMIS_BuildNeighborRecords(HIPRTR
 											 MaterialUtils::is_perfectly_smooth(rc_vertex_material.roughness);
 			if (smooth_reflection_sampled || smooth_refraction_sampled)
 				outgoing_radiance_luminance = 0.0f;
+
+			lobe_ratio_codes = spmis_neighbor_record_encode_lobe_ratio(render_data, reservoir.sample, view_direction, rc_vertex_normal, lobe_alpha_code);
 		}
 	}
 
@@ -127,13 +134,21 @@ GLOBAL_KERNEL_SIGNATURE(void) inline ReSTIR_PT_SPMIS_BuildNeighborRecords(HIPRTR
 	// Negative for DI samples, see the backfacing light test of spmis_neighbor_record_target()
 	float record_signed_qk		 = !reservoir.sample.is_envmap_path() && reservoir.sample.di_sample ? -qk : qk;
 	float record_target_function = reservoir.sample.target_function;
+	// Incident light direction at the reconnection vertex with the alpha code of its specular lobe, for the lobe ratio
+	Octahedral24BitNormalPadded32b packed_light_direction(reservoir.sample.rc_vertex_incident_light_direction);
+	packed_light_direction.set_padding(static_cast<unsigned char>(lobe_alpha_code));
+
+	float record_light_direction;
+	memcpy(&record_light_direction, &packed_light_direction, sizeof(float));
+
 	// Same importance as in the alias table of the cell (ReSTIR_PT_SPMIS_BuildAliasTables)
 	float record_importance = reservoir.confidence * reservoir.UCW * record_target_function;
 
 	// The record is written with two 16-byte stores: the two float4 that the neighbor selection reads it as
 	float4_t* record_vectors = reinterpret_cast<float4_t*>(record);
 	record_vectors[0]		 = make_float4(record_rc_vertex.x, record_rc_vertex.y, record_rc_vertex.z, record_normal);
-	record_vectors[1]		 = make_float4(0.0f, record_signed_qk, record_importance, cell_confidence_sum * record_target_function);
+	record_vectors[1]		 = make_float4(record_light_direction, spmis_neighbor_record_pack_qk(record_signed_qk, lobe_ratio_codes), record_importance,
+										   cell_confidence_sum * record_target_function);
 }
 
 #endif // #ifndef KERNELS_RESTIR_SPMIS_BUILD_NEIGHBOR_RECORDS_H
